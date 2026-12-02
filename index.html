@@ -88,6 +88,13 @@
   .split td + td { padding-left: 6px; }
   .split tr.tot td { font-weight: 600; border-top: 1px solid var(--line); padding-top: 5px; }
   .split tr.tot td:first-child { color: var(--fg); }
+  .mdia { margin-top: 10px; background: var(--brand-soft); border-radius: 10px; padding: 8px 10px 6px; }
+  .mdia-h { font-size: 11px; font-weight: 600; color: var(--brand); text-transform: uppercase; letter-spacing: .3px; }
+  .mdia .split { margin-top: 4px; }
+  .mdia td.dia { font-weight: 700; color: var(--brand); }
+  .rank li.soma { border-top: 2px solid var(--fg); margin-top: 4px; }
+  .rank li.soma .split td:first-child, .rank li.soma .split th:first-child { width: 16%; }
+  .rank li.soma .split { font-size: 12px; }
   .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
   .stale { background: #fff4e0; color: #7a4a00; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
   @media (prefers-color-scheme: dark) { .stale { background: #3a2c12; color: #f2c779; } }
@@ -219,6 +226,34 @@
     }
   }
 
+  let REST = 1;
+  const OCULTOS = ['PAJEU', 'MATA SUL', 'BR232'];
+  function metaDia(lin, titulo, somaPorConsultor) {
+    const box = document.createElement('div'); box.className = 'mdia';
+    const h = document.createElement('div'); h.className = 'mdia-h';
+    h.textContent = titulo + ' · ' + REST + (REST === 1 ? ' dia restante' : ' dias restantes');
+    box.appendChild(h);
+    const tb = document.createElement('table'); tb.className = 'split num';
+    const hr = tb.createTHead().insertRow();
+    ['', 'Meta', 'Falta', 'Por dia'].forEach((x) => { const th = document.createElement('th'); th.textContent = x; hr.appendChild(th); });
+    const bd = tb.createTBody();
+    let tm = 0, tf = 0;
+    lin.forEach(([rot, f, a, m]) => {
+      const falta = Math.max(m - f - a, 0); tm += m; tf += falta;
+      const tr = bd.insertRow();
+      const c0 = tr.insertCell();
+      const fu = document.createElement('span'); fu.className = 'full'; fu.textContent = rot;
+      const sh = document.createElement('span'); sh.className = 'short'; sh.textContent = rot === 'Medicamentos' ? 'Medic.' : rot;
+      c0.append(fu, sh);
+      [m, falta, falta / REST].forEach((v, i) => { const td = tr.insertCell(); td.textContent = brl(v); if (i === 2) td.className = 'dia'; });
+    });
+    const tr = bd.insertRow(); tr.className = 'tot';
+    tr.insertCell().textContent = 'Total';
+    [tm, tf, tf / REST].forEach((v, i) => { const td = tr.insertCell(); td.textContent = brl(v); if (i === 2) td.className = 'dia'; });
+    box.appendChild(tb);
+    return box;
+  }
+
   const soma = (rows, f) => rows.reduce((a, r) => a + (Number(r[f]) || 0), 0);
 
   let DADOS = null, MES = null;
@@ -235,6 +270,7 @@
     const falta = Math.max(meta - total, 0);
     const proj = total / dec * mes;
     const rest = Math.max(mes - dec, 0);
+    REST = Math.max(rest, 1);
     const p = meta ? total / meta : null;
 
     const quando = new Date(geradoEm);
@@ -287,13 +323,13 @@
       const m = (Number(r.meta_med) || 0) + (Number(r.meta_vet) || 0);
       const n = (f) => Number(r[f]) || 0;
       const lin = [
-        ['Medicamentos', n('faturado_med'), n('a_faturar_med')],
-        ['Vetfós', n('faturado_vet'), n('a_faturar_vet')]
+        ['Medicamentos', n('faturado_med'), n('a_faturar_med'), n('meta_med')],
+        ['Vetfós', n('faturado_vet'), n('a_faturar_vet'), n('meta_vet')]
       ];
       const fat = lin[0][1] + lin[1][1], afat = lin[0][2] + lin[1][2];
       const t = fat + afat;
       return { nome: r.consultor, m, t, fat, afat, lin, p: m ? t / m : null };
-    }).filter((r) => r.m > 0 || r.t > 0)
+    }).filter((r) => (r.m > 0 || r.t > 0) && !OCULTOS.includes(r.nome.trim().toUpperCase()))
       .sort((a, b) => (b.m > 0) - (a.m > 0) || (b.p ?? 0) - (a.p ?? 0) || b.t - a.t)
       .forEach((r) => {
         const li = document.createElement('li');
@@ -320,8 +356,17 @@
         const a = document.createElement('span'); a.textContent = r.m > 0 ? 'Meta ' + brl(r.m) : 'Sem meta definida';
         const f = document.createElement('span'); f.textContent = r.m > 0 ? (r.t >= r.m ? 'meta batida' : 'faltam ' + brl(r.m - r.t)) : '';
         meta.append(a, f); li.appendChild(meta);
+        if (r.m > 0) li.appendChild(metaDia(r.lin, 'Meta por dia útil'));
         rk.appendChild(li);
       });
+    const todos = rows.map((r) => { const n = (f) => Number(r[f]) || 0; return [[n('faturado_med'), n('a_faturar_med'), n('meta_med')], [n('faturado_vet'), n('a_faturar_vet'), n('meta_vet')]]; });
+    const somaLin = ['Medicamentos', 'Vetfós'].map((nome, i) => [nome, ...[0, 1, 2].map((j) => todos.reduce((a, t) => a + t[i][j], 0))]);
+    const liS = document.createElement('li'); liS.className = 'soma';
+    const tS = document.createElement('div'); tS.className = 'row';
+    const nS = document.createElement('span'); nS.className = 'name'; nS.textContent = 'Soma da equipe';
+    tS.appendChild(nS); liS.appendChild(tS);
+    liS.appendChild(metaDia(somaLin, 'Meta por dia útil da empresa', true));
+    rk.appendChild(liS);
   }
 
   function mostrarLogin(msg) {
