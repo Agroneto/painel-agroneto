@@ -58,7 +58,7 @@
   .mid { font-size: clamp(17px, 5vw, 22px); font-weight: 600; letter-spacing: -0.3px; white-space: nowrap; }
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .pct { font-weight: 600; font-size: 18px; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); } .note.bad { color: var(--bad); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .note.bad { color: var(--bad); } .note.ok { color: var(--ok); }
   .bar { position: relative; height: 10px; border-radius: 5px; background: var(--track); margin-top: 10px; }
   .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--brand); transition: width .6s ease; }
   .bar .fill.ok { background: var(--ok); }
@@ -657,7 +657,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-02.5';
+  const VERSAO = '2026-12-02.6';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
