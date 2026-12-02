@@ -90,6 +90,10 @@
   .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
   .stale { background: #fff4e0; color: #7a4a00; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
   @media (prefers-color-scheme: dark) { .stale { background: #3a2c12; color: #f2c779; } }
+  .mes { margin-top: 10px; font: inherit; font-size: 15px; font-weight: 600; color: var(--fg); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 32px 8px 12px; appearance: none; -webkit-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
   .acoes { display: flex; gap: 6px; flex-shrink: 0; }
   .print-only { display: none; }
   @media print {
@@ -98,6 +102,7 @@
     html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .wrap { max-width: none; padding: 0; }
     .acoes, #sair, .stale { display: none !important; }
+    .mes { border: 0; padding: 0; margin-top: 4px; background: none; font-size: 16px; }
     .print-only { display: block; }
     .card, .rank li, .lines > * { break-inside: avoid; page-break-inside: avoid; }
     .grid { grid-template-columns: repeat(3, 1fr); }
@@ -128,6 +133,7 @@
     <div>
       <h1>Faturamento Agroneto</h1>
       <div class="sub muted" id="sub"></div>
+      <select id="mes" class="mes" aria-label="Mês"></select>
     </div>
     <div class="acoes">
       <button class="icon-btn" id="pdf" type="button" aria-label="Gerar PDF">⤓ PDF</button>
@@ -213,7 +219,9 @@
 
   const soma = (rows, f) => rows.reduce((a, r) => a + (Number(r[f]) || 0), 0);
 
-  function render(d) {
+  let DADOS = null, MES = null;
+
+  function render(d, geradoEm) {
     const rows = d.consultores;
     const mes = Number(d.dias_uteis_mes) || 1;
     const dec = Number(d.dias_uteis_decorridos) || mes;
@@ -227,8 +235,8 @@
     const rest = Math.max(mes - dec, 0);
     const p = meta ? total / meta : null;
 
-    const quando = new Date(d.gerado_em);
-    $('sub').textContent = d.periodo + ' · ' + dec + ' de ' + mes + ' dias úteis';
+    const quando = new Date(geradoEm);
+    $('sub').textContent = ($('mes').hidden ? d.nome + ' · ' : '') + dec + ' de ' + mes + ' dias úteis';
     $('foot').textContent = 'Atualizado em ' + quando.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + d.arquivo;
     const horas = (Date.now() - quando.getTime()) / 36e5;
     $('stale').hidden = horas < 30;
@@ -330,10 +338,24 @@
     try { dados = await abrir(pack, senha); }
     catch (e) { store.del(); mostrarLogin(salvar ? 'Senha incorreta.' : ''); return; }
     if (salvar) store.set(senha);
+    if (!dados.meses) dados = { gerado_em: dados.gerado_em, meses: [Object.assign({ id: 'atual', nome: dados.periodo }, dados)] };
+    DADOS = dados;
+    const ids = dados.meses.map((m) => m.id);
+    if (!ids.includes(MES)) MES = ids[ids.length - 1];
+    const sel = $('mes');
+    sel.replaceChildren(...dados.meses.slice().reverse().map((m) => new Option(m.nome, m.id)));
+    sel.value = MES;
+    sel.hidden = dados.meses.length < 2;
     $('login').hidden = true;
     $('painel').hidden = false;
-    render(dados);
+    mostrarMes();
   }
+
+  function mostrarMes() {
+    const m = DADOS.meses.find((x) => x.id === MES) || DADOS.meses[DADOS.meses.length - 1];
+    render(m, DADOS.gerado_em);
+  }
+  $('mes').addEventListener('change', () => { MES = $('mes').value; mostrarMes(); window.scrollTo(0, 0); });
 
   $('login-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
@@ -346,7 +368,8 @@
   $('pdf').addEventListener('click', () => {
     const t = document.title;
     const hoje = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
-    document.title = 'Faturamento Agroneto ' + hoje;
+    const m = DADOS && DADOS.meses.find((x) => x.id === MES);
+    document.title = 'Faturamento Agroneto ' + (m ? m.nome + ' ' : '') + hoje;
     window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
     window.print();
   });

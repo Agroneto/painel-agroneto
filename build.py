@@ -1,6 +1,6 @@
-"""Gera dados.json (criptografado) a partir da planilha de metas.
+"""Gera dados.json (criptografado) a partir das planilhas de metas, um mês por planilha.
 
-Uso:  PAINEL_SENHA='...' python3 build.py "caminho/META NOVEMBRO.xlsx"
+Uso:  PAINEL_SENHA='...' python3 build.py "META NOVEMBRO.xlsx" "META DEZEMBRO.xlsx" ...
 
 Lê a aba Lançamentos (meta, faturado e a faturar por consultor, nas linhas
 Medicamentos e Vetfós) e os dias úteis da fórmula de projeção da aba
@@ -15,6 +15,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 ITER = 250_000
+MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ']
+NOMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 
 
 def ler_planilha(caminho):
@@ -38,13 +40,19 @@ def ler_planilha(caminho):
     # A projeção da planilha é =TOTAL/decorridos*mes (Resumo Geral!L11)
     m = re.search(r'/(\d+)\*(\d+)', str(wf['Resumo Geral']['L11'].value or ''))
     decorridos, mes = (int(m.group(1)), int(m.group(2))) if m else (None, None)
+    periodo = str(ws['B3'].value or '').strip().upper()
+    pm = re.match(r'([A-ZÇ]{3})\.?\s*(\d{2,4})$', periodo)
+    if not pm or pm.group(1) not in MESES:
+        raise SystemExit(f'{os.path.basename(caminho)}: período inválido na célula B3 da aba Lançamentos ({periodo!r}); use por exemplo DEZ.26')
+    mi = MESES.index(pm.group(1)); ano = int(pm.group(2)); ano += 2000 if ano < 100 else 0
     return {
-        'periodo': str(ws['B3'].value or ''),
+        'id': f'{ano}-{mi + 1:02d}',
+        'nome': f'{NOMES[mi]} {ano}',
+        'periodo': periodo,
         'dias_uteis_mes': mes,
         'dias_uteis_decorridos': decorridos,
         'consultores': consultores,
         'arquivo': os.path.basename(caminho),
-        'gerado_em': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
     }
 
 
@@ -59,10 +67,20 @@ def criptografar(dados, senha):
 if __name__ == '__main__':
     senha = os.environ.get('PAINEL_SENHA')
     if not senha or len(sys.argv) < 2:
-        raise SystemExit('Uso: PAINEL_SENHA=... python3 build.py planilha.xlsx')
-    dados = ler_planilha(sys.argv[1])
+        raise SystemExit('Uso: PAINEL_SENHA=... python3 build.py planilha1.xlsx [planilha2.xlsx ...]')
+    meses = {}
+    for caminho in sys.argv[1:]:
+        m = ler_planilha(caminho)
+        if m['id'] in meses:
+            raise SystemExit(f"Duas planilhas com o mesmo período {m['periodo']}: {meses[m['id']]['arquivo']} e {m['arquivo']}")
+        meses[m['id']] = m
+    dados = {
+        'gerado_em': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
+        'meses': [meses[k] for k in sorted(meses)],
+    }
     destino = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dados.json')
     with open(destino, 'w') as f:
         json.dump(criptografar(dados, senha), f)
-    print(f"{dados['periodo']}: {len(dados['consultores'])} consultores, "
-          f"dias úteis {dados['dias_uteis_decorridos']}/{dados['dias_uteis_mes']}")
+    for m in dados['meses']:
+        print(f"{m['periodo']}: {len(m['consultores'])} consultores, "
+              f"dias úteis {m['dias_uteis_decorridos']}/{m['dias_uteis_mes']} ({m['arquivo']})")
