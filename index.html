@@ -58,7 +58,7 @@
   .mid { font-size: clamp(17px, 5vw, 22px); font-weight: 600; letter-spacing: -0.3px; white-space: nowrap; }
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .pct { font-weight: 600; font-size: 18px; }
-  .ok { color: var(--ok); } .warn { color: var(--warn); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .note.bad { color: var(--bad); }
   .bar { position: relative; height: 10px; border-radius: 5px; background: var(--track); margin-top: 10px; }
   .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--brand); transition: width .6s ease; }
   .bar .fill.ok { background: var(--ok); }
@@ -205,7 +205,8 @@
     <div class="card"><p class="label">A faturar</p><div class="mid num" id="k-afat"></div></div>
     <div class="card"><p class="label">Falta p/ meta</p><div class="mid num" id="k-falta"></div></div>
     <div class="card"><p class="label">Projeção do mês</p><div class="mid num" id="k-proj"></div><p class="note num" id="k-projpct"></p></div>
-    <div class="card wide"><p class="label">Precisa vender por dia útil</p><div class="mid num" id="k-dia"></div><p class="note num" id="k-rest"></p></div>
+    <div class="card"><p class="label">Precisa vender por dia útil</p><div class="mid num" id="k-dia"></div><p class="note num" id="k-rest"></p></div>
+    <div class="card"><p class="label" id="k-ate-l">Meta até hoje</p><div class="mid num" id="k-ate"></div><p class="note num" id="k-ate-n"></p></div>
   </div>
 
   <h2>Por linha de produto</h2>
@@ -396,6 +397,12 @@
     REST = Math.max(rest, 1);
     const p = meta ? total / meta : null;
 
+    const metaAte = meta / mes * dec;
+    $('k-ate-l').textContent = 'Meta até ' + (d.meta_ate_data || 'hoje');
+    $('k-ate').textContent = brl(metaAte);
+    const dif = total - metaAte;
+    $('k-ate-n').textContent = (dif >= 0 ? '▲ ' : '▼ ') + brl(Math.abs(dif)) + (dif >= 0 ? ' acima' : ' abaixo');
+    $('k-ate-n').className = 'note num ' + (dif >= 0 ? 'ok' : 'bad');
     const quando = new Date(geradoEm);
     $('sub').textContent = ($('mes').hidden ? d.nome + ' · ' : '') + dec + ' de ' + mes + ' dias úteis';
     $('foot').textContent = 'Atualizado em ' + quando.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + d.arquivo;
@@ -650,7 +657,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-02.4';
+  const VERSAO = '2026-12-02.5';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}

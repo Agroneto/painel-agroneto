@@ -40,6 +40,9 @@ def ler_planilha(caminho):
     # A projeção da planilha é =TOTAL/decorridos*mes (Resumo Geral!L11)
     m = re.search(r'/(\d+)\*(\d+)', str(wf['Resumo Geral']['L11'].value or ''))
     decorridos, mes = (int(m.group(1)), int(m.group(2))) if m else (None, None)
+    rot = str(wb['Resumo Geral']['F8'].value or '')
+    dm = re.search(r'(\d{1,2}/\d{1,2})', rot)
+    meta_ate = dm.group(1) if dm else None
     periodo = str(ws['B3'].value or '').strip().upper()
     pm = re.match(r'([A-ZÇ]{3})\.?\s*(\d{2,4})$', periodo)
     if not pm or pm.group(1) not in MESES:
@@ -68,6 +71,7 @@ def ler_planilha(caminho):
         'dias_uteis_decorridos': decorridos,
         'consultores': consultores,
         'diaria': diaria,
+        'meta_ate_data': meta_ate,
         'arquivo': os.path.basename(caminho),
     }
 
