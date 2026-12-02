@@ -80,7 +80,8 @@
   .split th:first-child, .split td:first-child { width: 32%; overflow: hidden; text-overflow: ellipsis; }
   .split td:first-child { font-size: 12px; }
   .split .short { display: none; }
-  @media (max-width: 400px) { .split .full { display: none; } .split .short { display: inline; } }
+  @media (max-width: 400px) { .split .full { display: none; } .split .short { display: inline; } .split { font-size: 12px; } .split th:first-child, .split td:first-child { width: 20%; } }
+  @media (max-width: 350px) { .split { font-size: 11px; } header h1 { font-size: 19px; } .acoes .icon-btn { padding: 7px 7px; font-size: 12px; } }
   .split th { white-space: nowrap; font-size: 10.5px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; text-align: right; padding: 0 0 3px; }
   .split td { text-align: right; padding: 3px 0; white-space: nowrap; }
   .split th:first-child, .split td:first-child { text-align: left; color: var(--muted); padding-right: 6px; }
@@ -303,7 +304,7 @@
         if (r.m > 0) { const b = document.createElement('div'); b.className = 'bar sm'; li.appendChild(b); barra(b, r.p, ritmo); }
         const tb = document.createElement('table'); tb.className = 'split num';
         const hr = tb.createTHead().insertRow();
-        ['Em R$', 'Faturado', 'A faturar', 'Total'].forEach((h) => { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+        ['', 'Faturado', 'A faturar', 'Total'].forEach((h) => { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
         const bd = tb.createTBody();
         [...r.lin, ['Total', r.fat, r.afat]].forEach(([rot, f, a], i) => {
           const tr = bd.insertRow(); if (i === 2) tr.className = 'tot';
@@ -311,7 +312,7 @@
           const fu = document.createElement('span'); fu.className = 'full'; fu.textContent = rot;
           const sh = document.createElement('span'); sh.className = 'short'; sh.textContent = rot === 'Medicamentos' ? 'Medic.' : rot;
           c0.append(fu, sh);
-          [f, a, f + a].forEach((v) => { tr.insertCell().textContent = Math.round(v).toLocaleString('pt-BR'); });
+          [f, a, f + a].forEach((v) => { tr.insertCell().textContent = brl(v); });
         });
         li.appendChild(tb);
         const meta = document.createElement('div'); meta.className = 'meta num';
