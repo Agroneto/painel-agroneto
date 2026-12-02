@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Faturamento Agroneto</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agroneto">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1f6b45">
+<style>
+  :root {
+    --bg: #f5f6f3; --panel: #ffffff; --fg: #1d2420; --muted: #66706a; --line: #e2e5df;
+    --brand: #1f6b45; --brand-soft: #dcebe2; --ok: #1f8a4c; --warn: #b26a00; --bad: #b3261e; --track: #e8ebe5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121614; --panel: #1b201d; --fg: #e9ede9; --muted: #9aa49e; --line: #2c332f;
+      --brand: #5cc38b; --brand-soft: #1f3a2b; --ok: #5cc38b; --warn: #e3a64a; --bad: #f08a80; --track: #2a312d; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  button { font: inherit; cursor: pointer; }
+
+  /* Login */
+  #login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .login-box { width: 100%; max-width: 340px; text-align: center; }
+  .logo { width: 64px; height: 64px; border-radius: 16px; margin: 0 auto 16px; display: block; }
+  .login-box h1 { font-size: 22px; margin: 0 0 4px; }
+  .login-box p { margin: 0 0 20px; }
+  .login-box input { width: 100%; padding: 14px 16px; font-size: 17px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--fg); outline: none; }
+  .login-box input:focus { border-color: var(--brand); }
+  .btn { width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 12px; background: var(--brand); color: #fff; font-size: 17px; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn { color: #0d1f15; } }
+  .btn:disabled { opacity: .6; }
+  .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 10px; }
+
+  /* Painel */
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  header h1 { font-size: 22px; margin: 0; }
+  .sub { font-size: 13px; margin-top: 2px; }
+  .icon-btn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+  .take { font-size: 16px; line-height: 1.5; margin: 0 0 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .label { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  .big { font-size: 34px; font-weight: 600; letter-spacing: -0.5px; line-height: 1.1; }
+  .mid { font-size: clamp(17px, 5vw, 22px); font-weight: 600; letter-spacing: -0.3px; white-space: nowrap; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .pct { font-weight: 600; font-size: 18px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); }
+  .bar { position: relative; height: 10px; border-radius: 5px; background: var(--track); margin-top: 10px; }
+  .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--brand); transition: width .6s ease; }
+  .bar .fill.ok { background: var(--ok); }
+  .bar .ref { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--fg); opacity: .45; }
+  .bar.sm { height: 6px; margin-top: 6px; }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+  .grid .card.wide { grid-column: 1 / -1; }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, 1fr); } .grid .card.wide { grid-column: auto; } }
+  h2 { font-size: 17px; margin: 26px 0 10px; }
+  .lines { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 560px) { .lines { grid-template-columns: 1fr 1fr; } }
+  .rank { list-style: none; margin: 0; padding: 0; }
+  .rank li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .rank li:last-child { border-bottom: 0; }
+  .rank .name { font-weight: 600; }
+  .rank .meta { font-size: 13px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; gap: 8px; }
+  .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
+  .stale { background: #fff4e0; color: #7a4a00; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
+  @media (prefers-color-scheme: dark) { .stale { background: #3a2c12; color: #f2c779; } }
+  @media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; } }
+</style>
+</head>
+<body>
+
+<section id="login" hidden>
+  <form class="login-box" id="login-form" autocomplete="on">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>Faturamento Agroneto</h1>
+    <p class="muted">Digite a senha para ver o painel.</p>
+    <input type="text" name="username" value="agroneto" autocomplete="username" hidden>
+    <input id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+    <button class="btn" id="entrar" type="submit">Entrar</button>
+    <div class="err" id="err"></div>
+  </form>
+</section>
+
+<main id="painel" class="wrap" hidden>
+  <header>
+    <div>
+      <h1>Faturamento Agroneto</h1>
+      <div class="sub muted" id="sub"></div>
+    </div>
+    <button class="icon-btn" id="recarregar" type="button" aria-label="Atualizar">↻ Atualizar</button>
+  </header>
+
+  <div class="stale" id="stale" hidden></div>
+  <p class="take" id="take"></p>
+
+  <div class="card">
+    <p class="label">Faturado + a faturar</p>
+    <div class="row">
+      <span class="big num" id="h-total"></span>
+      <span class="pct num" id="h-pct"></span>
+    </div>
+    <div class="bar" id="h-bar"></div>
+    <p class="note num" id="h-meta"></p>
+  </div>
+
+  <div class="grid">
+    <div class="card"><p class="label">Faturado</p><div class="mid num" id="k-fat"></div></div>
+    <div class="card"><p class="label">A faturar</p><div class="mid num" id="k-afat"></div></div>
+    <div class="card"><p class="label">Falta p/ meta</p><div class="mid num" id="k-falta"></div></div>
+    <div class="card"><p class="label">Projeção do mês</p><div class="mid num" id="k-proj"></div><p class="note num" id="k-projpct"></p></div>
+    <div class="card wide"><p class="label">Precisa vender por dia útil</p><div class="mid num" id="k-dia"></div><p class="note num" id="k-rest"></p></div>
+  </div>
+
+  <h2>Por linha de produto</h2>
+  <div class="lines" id="linhas"></div>
+
+  <h2>Por consultor</h2>
+  <div class="card"><ul class="rank" id="rank"></ul></div>
+
+  <div class="foot">
+    <div id="foot"></div>
+    <button class="icon-btn" id="sair" type="button" style="margin-top:10px">Sair deste aparelho</button>
+  </div>
+</main>
+
+<script>
+(() => {
+  const KEY = 'agroneto_senha';
+  const $ = (id) => document.getElementById(id);
+  const brl = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  const pct = (v) => v == null ? '—' : (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const store = {
+    get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+    set(v) { try { localStorage.setItem(KEY, v); } catch (e) {} },
+    del() { try { localStorage.removeItem(KEY); } catch (e) {} }
+  };
+
+  async function baixar() {
+    const r = await fetch('dados.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('rede');
+    return r.json();
+  }
+
+  async function abrir(pack, senha) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+    const chave = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: b64(pack.salt), iterations: pack.iter, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const txt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(pack.iv) }, chave, b64(pack.ct));
+    return JSON.parse(new TextDecoder().decode(txt));
+  }
+
+  function barra(el, p, ritmo) {
+    el.replaceChildren();
+    const f = document.createElement('div');
+    f.className = 'fill' + ((p || 0) >= 1 ? ' ok' : '');
+    f.style.width = '0%';
+    el.appendChild(f);
+    requestAnimationFrame(() => { f.style.width = Math.min((p || 0) * 100, 100) + '%'; });
+    if (ritmo != null && ritmo < 1) {
+      const r = document.createElement('div');
+      r.className = 'ref';
+      r.style.left = 'calc(' + ritmo * 100 + '% - 1px)';
+      el.appendChild(r);
+    }
+  }
+
+  const soma = (rows, f) => rows.reduce((a, r) => a + (Number(r[f]) || 0), 0);
+
+  function render(d) {
+    const rows = d.consultores;
+    const mes = Number(d.dias_uteis_mes) || 1;
+    const dec = Number(d.dias_uteis_decorridos) || mes;
+    const ritmo = dec / mes;
+    const meta = soma(rows, 'meta_med') + soma(rows, 'meta_vet');
+    const fat = soma(rows, 'faturado_med') + soma(rows, 'faturado_vet');
+    const afat = soma(rows, 'a_faturar_med') + soma(rows, 'a_faturar_vet');
+    const total = fat + afat;
+    const falta = Math.max(meta - total, 0);
+    const proj = total / dec * mes;
+    const rest = Math.max(mes - dec, 0);
+    const p = meta ? total / meta : null;
+
+    const quando = new Date(d.gerado_em);
+    $('sub').textContent = d.periodo + ' · ' + dec + ' de ' + mes + ' dias úteis';
+    $('foot').textContent = 'Atualizado em ' + quando.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + d.arquivo;
+    const horas = (Date.now() - quando.getTime()) / 36e5;
+    $('stale').hidden = horas < 30;
+    $('stale').textContent = 'Atenção: estes números são de ' + quando.toLocaleDateString('pt-BR') + '. A atualização automática não rodou desde então.';
+
+    $('take').textContent = total >= meta
+      ? 'Meta do mês batida: ' + pct(p) + ', com ' + brl(total - meta) + ' acima.'
+      : 'Faltam ' + brl(falta) + ' para bater a meta. Pelo ritmo atual, o mês fecha em ' + brl(proj) + ' (' + pct(meta ? proj / meta : null) + ' da meta).';
+
+    $('h-total').textContent = brl(total);
+    $('h-pct').textContent = pct(p);
+    $('h-pct').className = 'pct num' + (p >= 1 ? ' ok' : '');
+    barra($('h-bar'), p, ritmo);
+    $('h-meta').textContent = 'Meta ' + brl(meta) + (ritmo < 1 ? ' · a marca mostra onde deveria estar hoje' : '');
+
+    $('k-fat').textContent = brl(fat);
+    $('k-afat').textContent = brl(afat);
+    $('k-falta').textContent = brl(falta);
+    $('k-proj').textContent = brl(proj);
+    $('k-projpct').textContent = pct(meta ? proj / meta : null) + ' da meta';
+    $('k-dia').textContent = brl(falta / Math.max(rest, 1));
+    $('k-rest').textContent = rest === 0 ? 'último dia útil do mês' : rest + (rest === 1 ? ' dia útil restante' : ' dias úteis restantes');
+
+    const lin = $('linhas');
+    lin.replaceChildren();
+    [['Medicamentos', 'med'], ['Vetfós', 'vet']].forEach(([nome, k]) => {
+      const m = soma(rows, 'meta_' + k);
+      const t = soma(rows, 'faturado_' + k) + soma(rows, 'a_faturar_' + k);
+      const pp = m ? t / m : null;
+      const c = document.createElement('div'); c.className = 'card';
+      const l = document.createElement('p'); l.className = 'label'; l.textContent = nome;
+      const r = document.createElement('div'); r.className = 'row';
+      const v = document.createElement('span'); v.className = 'mid num'; v.textContent = brl(t);
+      const pc = document.createElement('span'); pc.className = 'pct num' + (pp >= 1 ? ' ok' : ''); pc.textContent = pct(pp);
+      r.append(v, pc);
+      const b = document.createElement('div'); b.className = 'bar';
+      const n = document.createElement('p'); n.className = 'note num';
+      n.textContent = 'Meta ' + brl(m) + ' · projeção ' + brl(t / dec * mes);
+      c.append(l, r, b, n); lin.appendChild(c);
+      barra(b, pp, ritmo);
+    });
+
+    const rk = $('rank');
+    rk.replaceChildren();
+    rows.map((r) => {
+      const m = (Number(r.meta_med) || 0) + (Number(r.meta_vet) || 0);
+      const t = ['faturado_med', 'a_faturar_med', 'faturado_vet', 'a_faturar_vet'].reduce((a, f) => a + (Number(r[f]) || 0), 0);
+      return { nome: r.consultor, m, t, p: m ? t / m : null };
+    }).filter((r) => r.m > 0 || r.t > 0)
+      .sort((a, b) => (b.m > 0) - (a.m > 0) || (b.p ?? 0) - (a.p ?? 0) || b.t - a.t)
+      .forEach((r) => {
+        const li = document.createElement('li');
+        const top = document.createElement('div'); top.className = 'row';
+        const n = document.createElement('span'); n.className = 'name'; n.textContent = r.nome;
+        const pc = document.createElement('span'); pc.className = 'pct num' + (r.p >= 1 ? ' ok' : ''); pc.style.fontSize = '15px';
+        pc.textContent = r.m > 0 ? pct(r.p) : 'sem meta';
+        top.append(n, pc); li.appendChild(top);
+        if (r.m > 0) { const b = document.createElement('div'); b.className = 'bar sm'; li.appendChild(b); barra(b, r.p, ritmo); }
+        const meta = document.createElement('div'); meta.className = 'meta num';
+        const a = document.createElement('span'); a.textContent = brl(r.t) + (r.m > 0 ? ' de ' + brl(r.m) : '');
+        const f = document.createElement('span'); f.textContent = r.m > 0 ? (r.t >= r.m ? 'meta batida' : 'faltam ' + brl(r.m - r.t)) : '';
+        meta.append(a, f); li.appendChild(meta);
+        rk.appendChild(li);
+      });
+  }
+
+  function mostrarLogin(msg) {
+    $('painel').hidden = true;
+    $('login').hidden = false;
+    $('err').textContent = msg || '';
+    $('entrar').disabled = false;
+    $('entrar').textContent = 'Entrar';
+  }
+
+  async function carregar(senha, salvar) {
+    let pack;
+    try { pack = await baixar(); }
+    catch (e) { mostrarLogin('Não foi possível baixar os dados. Verifique a internet.'); return; }
+    let dados;
+    try { dados = await abrir(pack, senha); }
+    catch (e) { store.del(); mostrarLogin(salvar ? 'Senha incorreta.' : ''); return; }
+    if (salvar) store.set(senha);
+    $('login').hidden = true;
+    $('painel').hidden = false;
+    render(dados);
+  }
+
+  $('login-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const s = $('senha').value;
+    if (!s) return;
+    $('entrar').disabled = true;
+    $('entrar').textContent = 'Abrindo…';
+    carregar(s, true);
+  });
+  $('recarregar').addEventListener('click', () => { const s = store.get(); if (s) carregar(s, false); else mostrarLogin(); });
+  $('sair').addEventListener('click', () => { store.del(); $('senha').value = ''; mostrarLogin(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !$('painel').hidden) { const s = store.get(); if (s) carregar(s, false); }
+  });
+
+  const salva = store.get();
+  if (salva) carregar(salva, false); else mostrarLogin();
+})();
+</script>
+</body>
+</html>
