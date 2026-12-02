@@ -79,6 +79,22 @@
   .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
   .stale { background: #fff4e0; color: #7a4a00; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
   @media (prefers-color-scheme: dark) { .stale { background: #3a2c12; color: #f2c779; } }
+  .acoes { display: flex; gap: 6px; flex-shrink: 0; }
+  .print-only { display: none; }
+  @media print {
+    :root { --bg: #fff; --panel: #fff; --fg: #111; --muted: #555; --line: #ccc; --brand: #1f6b45; --ok: #1f8a4c; --track: #e6e6e6; }
+    @page { size: A4; margin: 12mm; }
+    html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .wrap { max-width: none; padding: 0; }
+    .acoes, #sair, .stale { display: none !important; }
+    .print-only { display: block; }
+    .card, .rank li, .lines > * { break-inside: avoid; page-break-inside: avoid; }
+    .grid { grid-template-columns: repeat(3, 1fr); }
+    .grid .card.wide { grid-column: auto; }
+    .lines { grid-template-columns: 1fr 1fr; }
+    .bar .fill { transition: none; }
+    h2 { break-after: avoid; page-break-after: avoid; }
+  }
   @media (prefers-reduced-motion: reduce) { .bar .fill { transition: none; } }
 </style>
 </head>
@@ -102,7 +118,10 @@
       <h1>Faturamento Agroneto</h1>
       <div class="sub muted" id="sub"></div>
     </div>
-    <button class="icon-btn" id="recarregar" type="button" aria-label="Atualizar">↻ Atualizar</button>
+    <div class="acoes">
+      <button class="icon-btn" id="pdf" type="button" aria-label="Gerar PDF">⤓ PDF</button>
+      <button class="icon-btn" id="recarregar" type="button" aria-label="Atualizar">↻ Atualizar</button>
+    </div>
   </header>
 
   <div class="stale" id="stale" hidden></div>
@@ -293,6 +312,13 @@
     $('entrar').disabled = true;
     $('entrar').textContent = 'Abrindo…';
     carregar(s, true);
+  });
+  $('pdf').addEventListener('click', () => {
+    const t = document.title;
+    const hoje = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+    document.title = 'Faturamento Agroneto ' + hoje;
+    window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
+    window.print();
   });
   $('recarregar').addEventListener('click', () => { const s = store.get(); if (s) carregar(s, false); else mostrarLogin(); });
   $('sair').addEventListener('click', () => { store.del(); $('senha').value = ''; mostrarLogin(); });
