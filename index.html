@@ -76,10 +76,17 @@
   .rank li:last-child { border-bottom: 0; }
   .rank .name { font-weight: 600; }
   .rank .meta { font-size: 13px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; gap: 8px; }
-  .split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-  .split > div { display: flex; flex-direction: column; }
-  .split .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; }
-  .split .v { font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .split { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; table-layout: fixed; }
+  .split th:first-child, .split td:first-child { width: 32%; overflow: hidden; text-overflow: ellipsis; }
+  .split td:first-child { font-size: 12px; }
+  .split .short { display: none; }
+  @media (max-width: 400px) { .split .full { display: none; } .split .short { display: inline; } }
+  .split th { white-space: nowrap; font-size: 10.5px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .3px; text-align: right; padding: 0 0 3px; }
+  .split td { text-align: right; padding: 3px 0; white-space: nowrap; }
+  .split th:first-child, .split td:first-child { text-align: left; color: var(--muted); padding-right: 6px; }
+  .split td + td { padding-left: 6px; }
+  .split tr.tot td { font-weight: 600; border-top: 1px solid var(--line); padding-top: 5px; }
+  .split tr.tot td:first-child { color: var(--fg); }
   .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
   .stale { background: #fff4e0; color: #7a4a00; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
   @media (prefers-color-scheme: dark) { .stale { background: #3a2c12; color: #f2c779; } }
@@ -268,10 +275,14 @@
     rk.replaceChildren();
     rows.map((r) => {
       const m = (Number(r.meta_med) || 0) + (Number(r.meta_vet) || 0);
-      const fat = (Number(r.faturado_med) || 0) + (Number(r.faturado_vet) || 0);
-      const afat = (Number(r.a_faturar_med) || 0) + (Number(r.a_faturar_vet) || 0);
+      const n = (f) => Number(r[f]) || 0;
+      const lin = [
+        ['Medicamentos', n('faturado_med'), n('a_faturar_med')],
+        ['Vetfós', n('faturado_vet'), n('a_faturar_vet')]
+      ];
+      const fat = lin[0][1] + lin[1][1], afat = lin[0][2] + lin[1][2];
       const t = fat + afat;
-      return { nome: r.consultor, m, t, fat, afat, p: m ? t / m : null };
+      return { nome: r.consultor, m, t, fat, afat, lin, p: m ? t / m : null };
     }).filter((r) => r.m > 0 || r.t > 0)
       .sort((a, b) => (b.m > 0) - (a.m > 0) || (b.p ?? 0) - (a.p ?? 0) || b.t - a.t)
       .forEach((r) => {
@@ -282,14 +293,19 @@
         pc.textContent = r.m > 0 ? pct(r.p) : 'sem meta';
         top.append(n, pc); li.appendChild(top);
         if (r.m > 0) { const b = document.createElement('div'); b.className = 'bar sm'; li.appendChild(b); barra(b, r.p, ritmo); }
-        const det = document.createElement('div'); det.className = 'split num';
-        [['Faturado', r.fat], ['A faturar', r.afat], ['Total', r.t]].forEach(([rot, v]) => {
-          const c = document.createElement('div');
-          const l = document.createElement('span'); l.className = 'k'; l.textContent = rot;
-          const n = document.createElement('span'); n.className = 'v'; n.textContent = brl(v);
-          c.append(l, n); det.appendChild(c);
+        const tb = document.createElement('table'); tb.className = 'split num';
+        const hr = tb.createTHead().insertRow();
+        ['Em R$', 'Faturado', 'A faturar', 'Total'].forEach((h) => { const th = document.createElement('th'); th.textContent = h; hr.appendChild(th); });
+        const bd = tb.createTBody();
+        [...r.lin, ['Total', r.fat, r.afat]].forEach(([rot, f, a], i) => {
+          const tr = bd.insertRow(); if (i === 2) tr.className = 'tot';
+          const c0 = tr.insertCell();
+          const fu = document.createElement('span'); fu.className = 'full'; fu.textContent = rot;
+          const sh = document.createElement('span'); sh.className = 'short'; sh.textContent = rot === 'Medicamentos' ? 'Medic.' : rot;
+          c0.append(fu, sh);
+          [f, a, f + a].forEach((v) => { tr.insertCell().textContent = Math.round(v).toLocaleString('pt-BR'); });
         });
-        li.appendChild(det);
+        li.appendChild(tb);
         const meta = document.createElement('div'); meta.className = 'meta num';
         const a = document.createElement('span'); a.textContent = r.m > 0 ? 'Meta ' + brl(r.m) : 'Sem meta definida';
         const f = document.createElement('span'); f.textContent = r.m > 0 ? (r.t >= r.m ? 'meta batida' : 'faltam ' + brl(r.m - r.t)) : '';
