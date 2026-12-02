@@ -45,6 +45,21 @@ def ler_planilha(caminho):
     if not pm or pm.group(1) not in MESES:
         raise SystemExit(f'{os.path.basename(caminho)}: período inválido na célula B3 da aba Lançamentos ({periodo!r}); use por exemplo DEZ.26')
     mi = MESES.index(pm.group(1)); ano = int(pm.group(2)); ano += 2000 if ano < 100 else 0
+    diaria = None
+    if 'Diaria' in wb.sheetnames:
+        wd = wb['Diaria']
+        datas = []
+        for c in range(2, wd.max_column + 1):
+            v = wd.cell(1, c).value
+            if isinstance(v, datetime.datetime):
+                datas.append((c, v.date().isoformat()))
+        linhas = []
+        for r in range(2, wd.max_row + 1):
+            nome = wd.cell(r, 1).value
+            if not nome or str(nome).strip().upper().startswith('TOTAL'):
+                continue
+            linhas.append({'consultor': str(nome).strip(), 'dias': [num(wd.cell(r, c).value) for c, _ in datas]})
+        diaria = {'datas': [d for _, d in datas], 'linhas': linhas}
     return {
         'id': f'{ano}-{mi + 1:02d}',
         'nome': f'{NOMES[mi]} {ano}',
@@ -52,6 +67,7 @@ def ler_planilha(caminho):
         'dias_uteis_mes': mes,
         'dias_uteis_decorridos': decorridos,
         'consultores': consultores,
+        'diaria': diaria,
         'arquivo': os.path.basename(caminho),
     }
 

@@ -95,6 +95,24 @@
   .rank li.soma { border-top: 2px solid var(--fg); margin-top: 4px; }
   .rank li.soma .split td:first-child, .rank li.soma .split th:first-child { width: 16%; }
   .rank li.soma .split { font-size: 12px; }
+  .tabs { display: flex; gap: 4px; background: var(--track); border-radius: 12px; padding: 4px; margin: 0 0 14px; }
+  .tab { flex: 1; border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; padding: 9px 6px; border-radius: 9px; }
+  .tab.on { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .dchart { position: relative; margin-top: 10px; }
+  .dchart svg { display: block; width: 100%; overflow: visible; }
+  .dchart .bar-r { fill: var(--brand); }
+  .dchart .bar-z { fill: var(--track); }
+  .dchart .ref-l { stroke: var(--fg); stroke-opacity: .5; stroke-dasharray: 4 3; }
+  .dchart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
+  .dchart text.v { fill: var(--fg); font-weight: 600; paint-order: stroke; stroke: var(--panel); stroke-width: 4px; }
+  .dtab-wrap { overflow-x: auto; margin-top: 12px; -webkit-overflow-scrolling: touch; }
+  .dtab { border-collapse: collapse; font-size: 12.5px; white-space: nowrap; min-width: 100%; }
+  .dtab th, .dtab td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+  .dtab th { font-size: 11px; font-weight: 500; color: var(--muted); }
+  .dtab th:first-child, .dtab td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); padding-left: 0; }
+  .dtab td.z { color: var(--muted); }
+  .dtab tr.tot td { font-weight: 600; border-bottom: 0; }
+  .dtab th.tcol, .dtab td.tcol { font-weight: 600; }
   .foot { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
   .stale { background: #fff4e0; color: #7a4a00; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
   @media (prefers-color-scheme: dark) { .stale { background: #3a2c12; color: #f2c779; } }
@@ -110,7 +128,7 @@
     @page { size: A4; margin: 12mm; }
     html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .wrap { max-width: none; padding: 0; }
-    .acoes, #sair, .stale { display: none !important; }
+    .acoes, #sair, .stale, .tabs { display: none !important; }
     .mes { border: 0; padding: 0; margin-top: 4px; background: none; font-size: 16px; }
     .print-only { display: block; }
     .card, .rank li, .lines > * { break-inside: avoid; page-break-inside: avoid; }
@@ -150,7 +168,13 @@
     </div>
   </header>
 
+  <nav class="tabs" id="tabs" hidden>
+    <button type="button" class="tab on" data-tab="resumo">Resumo</button>
+    <button type="button" class="tab" data-tab="diaria">Vendas por dia</button>
+  </nav>
+
   <div class="stale" id="stale" hidden></div>
+  <div id="tab-resumo">
   <p class="take" id="take"></p>
 
   <div class="card">
@@ -176,6 +200,19 @@
 
   <h2>Por consultor</h2>
   <div class="card"><ul class="rank" id="rank"></ul></div>
+
+  </div>
+
+  <div id="tab-diaria" hidden>
+  <section id="sec-diaria">
+      <div class="card">
+        <div class="row"><span class="label" style="margin:0">Total vendido no mês</span><span class="mid num" id="d-total"></span></div>
+        <div id="d-chart" class="dchart"></div>
+        <p class="note num" id="d-ref"></p>
+        <div class="dtab-wrap"><table class="dtab num" id="d-tab"></table></div>
+      </div>
+    </section>
+  </div>
 
   <div class="foot">
     <div id="foot"></div>
@@ -254,6 +291,70 @@
     return box;
   }
 
+  function curto(v) {
+    if (v >= 1e6) return 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi';
+    if (v >= 1e3) return 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
+    return brl(v);
+  }
+  function renderDiaria(dd, metaDiaria) {
+    const tem = !!(dd && dd.datas.length);
+    $('tabs').hidden = !tem;
+    if (!tem) { abaAtual('resumo'); return; }
+    const tot = dd.datas.map((_, i) => dd.linhas.reduce((a, l) => a + (l.dias[i] || 0), 0));
+    const geral = tot.reduce((a, b) => a + b, 0);
+    $('d-total').textContent = brl(geral);
+    const fmtD = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+    // gráfico
+    const box = $('d-chart');
+    const W = Math.max(box.clientWidth, 260), H = 170, top = 22, bot = 22;
+    const max = Math.max(metaDiaria, ...tot) * 1.1 || 1;
+    const n = tot.length, gap = Math.min(10, W / n * 0.25), bw = Math.min(56, (W - gap * (n - 1)) / n);
+    const x0 = (W - (bw * n + gap * (n - 1))) / 2;
+    const y = (v) => top + (H - top - bot) * (1 - v / max);
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Vendas por dia comparadas com a meta diária');
+    const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+    const ly = y(metaDiaria);
+    el('line', { x1: 0, x2: W, y1: ly, y2: ly, class: 'ref-l' });
+    tot.forEach((v, i) => {
+      const xx = x0 + i * (bw + gap);
+      if (v > 0) {
+        el('rect', { x: xx, y: y(v), width: bw, height: y(0) - y(v), rx: 4, class: 'bar-r' });
+        const t = el('text', { x: xx + bw / 2, y: y(v) - 6, 'text-anchor': 'middle', class: 'v' }); t.textContent = curto(v);
+      } else {
+        el('rect', { x: xx, y: y(0) - 3, width: bw, height: 3, rx: 1.5, class: 'bar-z' });
+      }
+      const l = el('text', { x: xx + bw / 2, y: H - 6, 'text-anchor': 'middle' }); l.textContent = fmtD(dd.datas[i]);
+    });
+    box.replaceChildren(svg);
+    $('d-ref').textContent = 'Linha tracejada: meta diária de ' + brl(metaDiaria) + ' (meta do mês ÷ dias úteis)';
+    // tabela
+    const tb = $('d-tab'); tb.replaceChildren();
+    const hr = tb.createTHead().insertRow();
+    const th = (t, c) => { const e = document.createElement('th'); e.textContent = t; if (c) e.className = c; hr.appendChild(e); };
+    th('Consultor'); th('Total', 'tcol'); dd.datas.forEach((d) => th(fmtD(d)));
+    const bd = tb.createTBody();
+    const linha = (nome, vals, cls) => {
+      const tr = bd.insertRow(); if (cls) tr.className = cls;
+      tr.insertCell().textContent = nome;
+      const tdT = tr.insertCell(); tdT.className = 'tcol';
+      tdT.textContent = brl(vals.reduce((a, v) => a + (v || 0), 0));
+      vals.forEach((v) => { const td = tr.insertCell(); td.textContent = v ? brl(v) : '–'; if (!v) td.className = 'z'; });
+    };
+    dd.linhas.filter((l) => l.dias.some((v) => v)).forEach((l) => linha(l.consultor.charAt(0) + l.consultor.slice(1).toLowerCase(), l.dias));
+    linha('Total', tot, 'tot');
+  }
+
+  let ABA = (location.hash === '#vendas') ? 'diaria' : 'resumo';
+  function abaAtual(a) {
+    ABA = a;
+    $('tab-resumo').hidden = a !== 'resumo';
+    $('tab-diaria').hidden = a !== 'diaria';
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === a));
+  }
+
   const soma = (rows, f) => rows.reduce((a, r) => a + (Number(r[f]) || 0), 0);
 
   let DADOS = null, MES = null;
@@ -316,6 +417,8 @@
       c.append(l, r, b, n); lin.appendChild(c);
       barra(b, pp, ritmo);
     });
+
+    renderDiaria(d.diaria, meta / mes);
 
     const rk = $('rank');
     rk.replaceChildren();
@@ -399,9 +502,16 @@
   }
 
   function mostrarMes() {
+    abaAtual(ABA);
     const m = DADOS.meses.find((x) => x.id === MES) || DADOS.meses[DADOS.meses.length - 1];
     render(m, DADOS.gerado_em);
   }
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+    abaAtual(b.dataset.tab);
+    try { history.replaceState(null, '', b.dataset.tab === 'diaria' ? '#vendas' : '#'); } catch (e) {}
+    if (DADOS) mostrarMes();
+    window.scrollTo(0, 0);
+  }));
   $('mes').addEventListener('change', () => { MES = $('mes').value; mostrarMes(); window.scrollTo(0, 0); });
 
   $('login-form').addEventListener('submit', (ev) => {
