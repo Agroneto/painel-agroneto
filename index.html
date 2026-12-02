@@ -649,6 +649,15 @@
     if (document.visibilityState === 'visible' && !$('painel').hidden) { const s = store.get(); if (s) carregar(s, false); }
   });
 
+  // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
+  const VERSAO = '2026-12-02.4';
+  fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
+    if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
+      try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
+      location.replace(location.pathname + '?v=' + encodeURIComponent(v.versao) + location.hash);
+    }
+  }).catch(() => {});
+
   const salva = store.get();
   if (salva) carregar(salva, false); else mostrarLogin();
 })();

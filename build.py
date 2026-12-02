@@ -94,6 +94,11 @@ if __name__ == '__main__':
         'gerado_em': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'meses': [meses[k] for k in sorted(meses)],
     }
+    # Compatibilidade: versões antigas da página, ainda guardadas em algum celular,
+    # leem os campos do mês direto na raiz. Repete o mês mais recente ali.
+    ultimo = dados['meses'][-1]
+    for k in ('periodo', 'dias_uteis_mes', 'dias_uteis_decorridos', 'consultores', 'arquivo'):
+        dados[k] = ultimo[k]
     destino = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dados.json')
     with open(destino, 'w') as f:
         json.dump(criptografar(dados, senha), f)
