@@ -123,6 +123,19 @@
   .acoes { display: flex; gap: 6px; flex-shrink: 0; }
   header > div:first-child { min-width: 0; }
   .print-only { display: none; }
+  .pdf-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
+  .pdf-box { background: var(--panel); color: var(--fg); border-radius: 16px; padding: 22px; width: 100%; max-width: 320px; text-align: center; }
+  .pdf-box p { margin: 6px 0 4px; font-size: 16px; }
+  .spin { width: 28px; height: 28px; margin: 0 auto 6px; border-radius: 50%; border: 3px solid var(--track); border-top-color: var(--brand); animation: gira 0.9s linear infinite; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  html.pdf-mode { --bg: #fff; --panel: #fff; --fg: #111; --muted: #555; --line: #d6d6d6; --brand: #1f6b45; --brand-soft: #dcebe2; --ok: #1f8a4c; --track: #e6e6e6; }
+  html.pdf-mode #painel { background: #fff; width: 760px; max-width: none; margin: 0; }
+  html.pdf-mode .acoes, html.pdf-mode #sair, html.pdf-mode .stale, html.pdf-mode .tabs { display: none !important; }
+  html.pdf-mode .mes { border: 0; padding: 0; margin-top: 4px; background: none; font-size: 16px; }
+  html.pdf-mode .bar .fill { transition: none; }
+  html.pdf-mode .dtab-wrap { overflow: visible; }
+  html.pdf-mode #painel { padding-bottom: 0; }
+  html.pdf-mode h2 { break-after: avoid; }
   @media print {
     :root { --bg: #fff; --panel: #fff; --fg: #111; --muted: #555; --line: #ccc; --brand: #1f6b45; --ok: #1f8a4c; --track: #e6e6e6; }
     @page { size: A4; margin: 12mm; }
@@ -199,7 +212,7 @@
   <div class="lines" id="linhas"></div>
 
   <h2>Por consultor</h2>
-  <div class="card"><ul class="rank" id="rank"></ul></div>
+  <div class="card rankcard"><ul class="rank" id="rank"></ul></div>
 
   </div>
 
@@ -219,6 +232,15 @@
     <button class="icon-btn" id="sair" type="button" style="margin-top:10px">Sair deste aparelho</button>
   </div>
 </main>
+
+<div class="pdf-modal" id="pdf-modal" hidden>
+  <div class="pdf-box">
+    <div class="spin" id="pdf-spin"></div>
+    <p id="pdf-msg"></p>
+    <button class="btn" id="pdf-acao" type="button" hidden>Compartilhar / salvar PDF</button>
+    <button class="icon-btn" id="pdf-fechar" type="button" style="margin-top:10px">Fechar</button>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -522,14 +544,105 @@
     $('entrar').textContent = 'Abrindo…';
     carregar(s, true);
   });
-  $('pdf').addEventListener('click', () => {
-    const t = document.title;
-    const hoje = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+  // PDF: gerado no próprio aparelho (funciona no celular e no app da tela inicial)
+  function carregarLib() {
+    const um = (src, pronto) => pronto() ? Promise.resolve() : new Promise((ok, erro) => {
+      const sc = document.createElement('script');
+      sc.src = src; sc.onload = ok; sc.onerror = () => erro(new Error('lib ' + src));
+      document.head.appendChild(sc);
+    });
+    return Promise.all([
+      um('lib/html2canvas.min.js', () => !!window.html2canvas),
+      um('lib/jspdf.umd.min.js', () => !!(window.jspdf && window.jspdf.jsPDF))
+    ]);
+  }
+  function modal(estado, texto) {
+    $('pdf-modal').hidden = estado === 'fechado';
+    $('pdf-msg').textContent = texto || '';
+    $('pdf-acao').hidden = estado !== 'pronto';
+    $('pdf-spin').hidden = estado !== 'gerando';
+  }
+  async function capturar(el) {
+    return window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: 800 });
+  }
+  async function montarPdf() {
+    const sel = ABA === 'diaria'
+      ? ['header', '#tab-diaria .card', '#foot']
+      : ['header', '#take', '#tab-resumo > .card:not(.rankcard)', '#tab-resumo > .grid', '#tab-resumo > h2', '#linhas', '#rank > li', '#foot'];
+    const els = [...document.querySelectorAll(sel.join(','))]
+      .filter((e) => e.offsetParent !== null || e.tagName === 'HEADER')
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const M = 10, PW = 210 - 2 * M, PH = 297 - 2 * M, GAP = 3;
+    let y = M, pendente = null;
+    const caps = [];
+    for (const el of els) caps.push({ el, c: await capturar(el) });
+    const altura = (c) => c.height * PW / c.width;
+    for (let i = 0; i < caps.length; i++) {
+      const { el, c } = caps[i];
+      let h = altura(c);
+      // título fica junto do próximo bloco
+      const junto = el.tagName === 'H2' && caps[i + 1] ? h + GAP + Math.min(altura(caps[i + 1].c), PH) : h;
+      if (y > M && y + junto > M + PH) { doc.addPage(); y = M; }
+      if (h <= PH - (y - M)) {
+        doc.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', M, y, PW, h);
+        y += h + GAP;
+      } else {
+        // bloco maior que a página: fatia
+        const pxPorMm = c.width / PW;
+        let off = 0;
+        while (off < c.height) {
+          const livre = (M + PH - y) * pxPorMm;
+          const fatia = Math.min(livre, c.height - off);
+          const cv = document.createElement('canvas'); cv.width = c.width; cv.height = fatia;
+          cv.getContext('2d').drawImage(c, 0, off, c.width, fatia, 0, 0, c.width, fatia);
+          doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', M, y, PW, fatia / pxPorMm);
+          off += fatia; y += fatia / pxPorMm + GAP;
+          if (off < c.height) { doc.addPage(); y = M; }
+        }
+      }
+    }
+    return doc.output('blob');
+  }
+  let PDF_FILE = null;
+  $('pdf').addEventListener('click', async () => {
     const m = DADOS && DADOS.meses.find((x) => x.id === MES);
-    document.title = 'Faturamento Agroneto ' + (m ? m.nome + ' ' : '') + hoje;
-    window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
-    window.print();
+    const hoje = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+    const aba = ABA === 'diaria' ? ' - Vendas por dia' : '';
+    const nome = 'Faturamento Agroneto ' + (m ? m.nome : '') + aba + ' ' + hoje + '.pdf';
+    modal('gerando', 'Gerando o PDF…');
+    const alvo = $('painel');
+    try {
+      await carregarLib();
+      document.documentElement.classList.add('pdf-mode');
+      if (DADOS) mostrarMes();
+      await new Promise((r) => setTimeout(r, 700));
+      const blob = await montarPdf();
+      PDF_FILE = new File([blob], nome, { type: 'application/pdf' });
+      const podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [PDF_FILE] }));
+      $('pdf-acao').textContent = podeCompartilhar ? 'Compartilhar / salvar PDF' : 'Baixar PDF';
+      modal('pronto', 'PDF pronto.');
+    } catch (e) {
+      console.error('pdf', e && (e.stack || e.message || e));
+      modal('erro', 'Não foi possível gerar o PDF. Verifique a internet e tente de novo.');
+    } finally {
+      document.documentElement.classList.remove('pdf-mode');
+      if (DADOS) mostrarMes();
+    }
   });
+  $('pdf-acao').addEventListener('click', async () => {
+    if (!PDF_FILE) return;
+    if (navigator.canShare && navigator.canShare({ files: [PDF_FILE] })) {
+      try { await navigator.share({ files: [PDF_FILE], title: PDF_FILE.name }); modal('fechado'); } catch (e) {}
+      return;
+    }
+    const url = URL.createObjectURL(PDF_FILE);
+    const a = document.createElement('a'); a.href = url; a.download = PDF_FILE.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    modal('fechado');
+  });
+  $('pdf-fechar').addEventListener('click', () => modal('fechado'));
   $('recarregar').addEventListener('click', () => { location.replace(location.pathname + '?v=' + Date.now()); });
   $('sair').addEventListener('click', () => { store.del(); $('senha').value = ''; mostrarLogin(); });
   document.addEventListener('visibilitychange', () => {
