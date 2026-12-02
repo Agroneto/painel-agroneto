@@ -375,7 +375,7 @@
     window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
     window.print();
   });
-  $('recarregar').addEventListener('click', () => { const s = store.get(); if (s) carregar(s, false); else mostrarLogin(); });
+  $('recarregar').addEventListener('click', () => { location.replace(location.pathname + '?v=' + Date.now()); });
   $('sair').addEventListener('click', () => { store.del(); $('senha').value = ''; mostrarLogin(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !$('painel').hidden) { const s = store.get(); if (s) carregar(s, false); }
