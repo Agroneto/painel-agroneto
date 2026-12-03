@@ -43,6 +43,8 @@ def ler_planilha(caminho):
     rot = str(wb['Resumo Geral']['F8'].value or '')
     dm = re.search(r'(\d{1,2}/\d{1,2})', rot)
     meta_ate = dm.group(1) if dm else None
+    v = wb['Resumo Geral']['F11'].value  # META ATÉ <data> do TOTAL EMPRESA, como a planilha calcula
+    meta_ate_valor = float(v) if isinstance(v, (int, float)) else None
     periodo = str(ws['B3'].value or '').strip().upper()
     pm = re.match(r'([A-ZÇ]{3})\.?\s*(\d{2,4})$', periodo)
     if not pm or pm.group(1) not in MESES:
@@ -72,6 +74,7 @@ def ler_planilha(caminho):
         'consultores': consultores,
         'diaria': diaria,
         'meta_ate_data': meta_ate,
+        'meta_ate_valor': meta_ate_valor,
         'arquivo': os.path.basename(caminho),
     }
 

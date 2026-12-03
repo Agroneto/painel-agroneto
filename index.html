@@ -397,7 +397,7 @@
     REST = Math.max(rest, 1);
     const p = meta ? total / meta : null;
 
-    const metaAte = meta / mes * dec;
+    const metaAte = (typeof d.meta_ate_valor === 'number') ? d.meta_ate_valor : meta / mes * dec;
     $('k-ate-l').textContent = 'Meta até ' + (d.meta_ate_data || 'hoje');
     $('k-ate').textContent = brl(metaAte);
     const dif = total - metaAte;
@@ -657,7 +657,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-02.6';
+  const VERSAO = '2026-12-03.1';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
