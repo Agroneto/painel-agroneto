@@ -101,6 +101,24 @@
   .dchart { position: relative; margin-top: 10px; }
   .dchart svg { display: block; width: 100%; overflow: visible; }
   .dchart .bar-r { fill: var(--brand); }
+  .dchart .bar-b { fill: var(--brand); opacity: .45; }
+  .dchart .bar-sel { stroke: var(--fg); stroke-width: 2; }
+  .dresumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .dresumo div { background: var(--bg); border-radius: 10px; padding: 8px; }
+  .dresumo .k { display: block; font-size: 11px; color: var(--muted); }
+  .dresumo .v { display: block; font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .semana { margin-top: 12px; }
+  .semana-h { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .semana-h .seta { display: inline-block; margin-left: 6px; color: var(--muted); font-size: 12px; transition: transform .2s; }
+  .semana.aberta .semana-h .seta { transform: rotate(90deg); }
+  .semana:not(.aberta) .semana-corpo { display: none; }
+  html.pdf-mode .semana .semana-corpo { display: block !important; }
+  html.pdf-mode .semana-h .seta { display: none; }
+  .semana-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .semana-h .t { font-weight: 700; font-size: 16px; }
+  .semana-h .s { font-size: 12px; color: var(--muted); }
+  .semana-h .v { font-weight: 700; font-size: 16px; white-space: nowrap; }
+  .dtip { position: absolute; top: 0; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.15); pointer-events: none; }
   .dchart .bar-z { fill: var(--track); }
   .dchart .ref-l { stroke: var(--fg); stroke-opacity: .5; stroke-dasharray: 4 3; }
   .dchart text { font-size: 11px; fill: var(--muted); font-family: inherit; }
@@ -221,10 +239,10 @@
   <section id="sec-diaria">
       <div class="card">
         <div class="row"><span class="label" style="margin:0">Total vendido no mês</span><span class="mid num" id="d-total"></span></div>
-        <div id="d-chart" class="dchart"></div>
-        <p class="note num" id="d-ref"></p>
-        <div class="dtab-wrap"><table class="dtab num" id="d-tab"></table></div>
-      </div>
+        <div class="dresumo num" id="d-resumo"></div>
+      <p class="note num" id="d-ref"></p>
+    </div>
+      <div id="d-semanas"></div>
     </section>
   </div>
 
@@ -319,6 +337,7 @@
     if (v >= 1e3) return 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil';
     return brl(v);
   }
+  const SEM_ABERTAS = {}; // chave da semana -> true/false (escolha do usuário)
   function renderDiaria(dd, metaDiaria) {
     const tem = !!(dd && dd.datas.length);
     $('tabs').hidden = !tem;
@@ -327,47 +346,115 @@
     const geral = tot.reduce((a, b) => a + b, 0);
     $('d-total').textContent = brl(geral);
     const fmtD = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
-    // gráfico
-    const box = $('d-chart');
-    const W = Math.max(box.clientWidth, 260), H = 170, top = 22, bot = 22;
-    const max = Math.max(metaDiaria, ...tot) * 1.1 || 1;
-    const n = tot.length, gap = Math.min(10, W / n * 0.25), bw = Math.min(56, (W - gap * (n - 1)) / n);
-    const x0 = (W - (bw * n + gap * (n - 1))) / 2;
-    const y = (v) => top + (H - top - bot) * (1 - v / max);
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
-    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Vendas por dia comparadas com a meta diária');
-    const el = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
-    const ly = y(metaDiaria);
-    el('line', { x1: 0, x2: W, y1: ly, y2: ly, class: 'ref-l' });
-    tot.forEach((v, i) => {
-      const xx = x0 + i * (bw + gap);
-      if (v > 0) {
-        el('rect', { x: xx, y: y(v), width: bw, height: y(0) - y(v), rx: 4, class: 'bar-r' });
-        const t = el('text', { x: xx + bw / 2, y: y(v) - 6, 'text-anchor': 'middle', class: 'v' }); t.textContent = curto(v);
-      } else {
-        el('rect', { x: xx, y: y(0) - 3, width: bw, height: 3, rx: 1.5, class: 'bar-z' });
-      }
-      const l = el('text', { x: xx + bw / 2, y: H - 6, 'text-anchor': 'middle' }); l.textContent = fmtD(dd.datas[i]);
+    const comVenda = tot.filter((v) => v > 0);
+    const imax = tot.indexOf(Math.max(...tot));
+    const acima = tot.filter((v) => v >= metaDiaria).length;
+    const res = $('d-resumo'); res.replaceChildren();
+    [['Média por dia', curto(comVenda.length ? geral / comVenda.length : 0)],
+     ['Melhor dia', (tot[imax] > 0 ? fmtD(dd.datas[imax]) + ' · ' : '') + curto(tot[imax] || 0)],
+     ['Dias na meta', acima + ' de ' + comVenda.length]].forEach(([k, v]) => {
+      const c = document.createElement('div');
+      const a = document.createElement('span'); a.className = 'k'; a.textContent = k;
+      const b = document.createElement('span'); b.className = 'v'; b.textContent = v;
+      c.append(a, b); res.appendChild(c);
     });
-    box.replaceChildren(svg);
-    $('d-ref').textContent = 'Linha tracejada: meta diária de ' + brl(metaDiaria) + ' (meta do mês ÷ dias úteis)';
-    // tabela
-    const tb = $('d-tab'); tb.replaceChildren();
-    const hr = tb.createTHead().insertRow();
-    const th = (t, c) => { const e = document.createElement('th'); e.textContent = t; if (c) e.className = c; hr.appendChild(e); };
-    th('Consultor'); th('Total', 'tcol'); dd.datas.forEach((d) => th(fmtD(d)));
-    const bd = tb.createTBody();
-    const linha = (nome, vals, cls) => {
-      const tr = bd.insertRow(); if (cls) tr.className = cls;
-      tr.insertCell().textContent = nome;
-      const tdT = tr.insertCell(); tdT.className = 'tcol';
-      tdT.textContent = brl(vals.reduce((a, v) => a + (v || 0), 0));
-      vals.forEach((v) => { const td = tr.insertCell(); td.textContent = v ? brl(v) : '–'; if (!v) td.className = 'z'; });
-    };
-    dd.linhas.filter((l) => l.dias.some((v) => v)).forEach((l) => linha(l.consultor.charAt(0) + l.consultor.slice(1).toLowerCase(), l.dias));
-    linha('Total', tot, 'tot');
+    $('d-ref').textContent = 'Nos gráficos, a linha tracejada é a meta diária de ' + brl(metaDiaria) + '. Barras claras ficaram abaixo dela.';
+
+    // agrupa por semana (segunda a sexta), dentro do mês
+    const semanas = [];
+    dd.datas.forEach((iso, i) => {
+      const dt = new Date(iso + 'T12:00:00Z');
+      const dow = (dt.getUTCDay() + 6) % 7; // 0 = segunda
+      const seg = new Date(dt); seg.setUTCDate(dt.getUTCDate() - dow);
+      const chave = seg.toISOString().slice(0, 10);
+      let s = semanas.find((x) => x.chave === chave);
+      if (!s) { s = { chave, seg, idx: [] }; semanas.push(s); }
+      s.idx.push(i);
+    });
+    const ano = Number(dd.datas[0].slice(0, 4)), mesN = Number(dd.datas[0].slice(5, 7));
+    const ultimoDia = new Date(Date.UTC(ano, mesN, 0)).getUTCDate();
+    const cont = $('d-semanas'); cont.replaceChildren();
+    const NS = 'http://www.w3.org/2000/svg';
+    semanas.forEach((sm, k) => {
+      const ini = sm.seg.getUTCMonth() + 1 === mesN ? sm.seg.getUTCDate() : 1;
+      const sex = new Date(sm.seg); sex.setUTCDate(sm.seg.getUTCDate() + 4);
+      const fim = sex.getUTCMonth() + 1 === mesN ? sex.getUTCDate() : ultimoDia;
+      const p2 = (n) => String(n).padStart(2, '0');
+      const vals = sm.idx.map((i) => tot[i]);
+      const totSem = vals.reduce((a, b) => a + b, 0);
+      const card = document.createElement('div'); card.className = 'card semana';
+      const h = document.createElement('div'); h.className = 'semana-h';
+      const esq = document.createElement('div');
+      const t = document.createElement('div'); t.className = 't'; t.textContent = 'Semana ' + (k + 1);
+      const seta = document.createElement('span'); seta.className = 'seta'; seta.textContent = '▶'; t.appendChild(seta);
+      const sub = document.createElement('div'); sub.className = 's';
+      const naMeta = vals.filter((v) => v >= metaDiaria).length;
+      sub.textContent = p2(ini) + ' a ' + p2(fim) + '/' + p2(mesN) + ' · ' + naMeta + ' de ' + vals.filter((v) => v > 0).length + ' dias na meta';
+      esq.append(t, sub);
+      const v = document.createElement('div'); v.className = 'v num'; v.textContent = brl(totSem);
+      h.append(esq, v); card.appendChild(h);
+      const atual = k === semanas.length - 1;
+      const aberta = (sm.chave in SEM_ABERTAS) ? SEM_ABERTAS[sm.chave] : atual;
+      if (aberta) card.classList.add('aberta');
+      h.setAttribute('role', 'button'); h.setAttribute('aria-expanded', String(aberta));
+      h.addEventListener('click', () => {
+        const ab = !card.classList.contains('aberta');
+        card.classList.toggle('aberta', ab); h.setAttribute('aria-expanded', String(ab));
+        SEM_ABERTAS[sm.chave] = ab;
+        if (ab) desenhar();
+      });
+      const corpo = document.createElement('div'); corpo.className = 'semana-corpo'; card.appendChild(corpo);
+      // gráfico da semana
+      const box = document.createElement('div'); box.className = 'dchart'; corpo.appendChild(box);
+      cont.appendChild(card);
+      const desenhar = () => {
+      const W = Math.max(box.clientWidth, 260), H = 150, top = 22, bot = 22;
+      const max = Math.max(metaDiaria, ...tot) * 1.1 || 1;
+      const n = 5, gap = 12, bw = Math.min(52, (W - gap * (n - 1)) / n);
+      const x0 = (W - (bw * n + gap * (n - 1))) / 2;
+      const y = (val) => top + (H - top - bot) * (1 - val / max);
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('height', H);
+      svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Vendas da semana ' + (k + 1));
+      const el = (tg, at) => { const e = document.createElementNS(NS, tg); for (const q in at) e.setAttribute(q, at[q]); svg.appendChild(e); return e; };
+      const ly = y(metaDiaria);
+      el('line', { x1: 0, x2: W, y1: ly, y2: ly, class: 'ref-l' });
+      const dias = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex'];
+      for (let d = 0; d < 5; d++) {
+        const dia = new Date(sm.seg); dia.setUTCDate(sm.seg.getUTCDate() + d);
+        const iso = dia.toISOString().slice(0, 10);
+        const xx = x0 + d * (bw + gap);
+        const i = dd.datas.indexOf(iso);
+        const noMes = dia.getUTCMonth() + 1 === mesN;
+        if (i >= 0 && tot[i] > 0) {
+          el('rect', { x: xx, y: y(tot[i]), width: bw, height: y(0) - y(tot[i]), rx: 4, class: tot[i] >= metaDiaria ? 'bar-r' : 'bar-b' });
+          const tx = el('text', { x: xx + bw / 2, y: y(tot[i]) - 6, 'text-anchor': 'middle', class: 'v' }); tx.textContent = curto(tot[i]).replace('R$ ', '');
+        } else if (noMes) {
+          el('rect', { x: xx, y: y(0) - 3, width: bw, height: 3, rx: 1.5, class: 'bar-z' });
+          if (i < 0) { const tx = el('text', { x: xx + bw / 2, y: y(0) - 8, 'text-anchor': 'middle' }); tx.textContent = '—'; }
+        }
+        if (noMes) { const l = el('text', { x: xx + bw / 2, y: H - 6, 'text-anchor': 'middle' }); l.textContent = dias[d] + ' ' + p2(dia.getUTCDate()); }
+      }
+      box.replaceChildren(svg);
+      };
+      desenhar();
+      // tabela da semana: consultores x dias, total da semana primeiro
+      const wrap = document.createElement('div'); wrap.className = 'dtab-wrap';
+      const tb = document.createElement('table'); tb.className = 'dtab num';
+      const hr = tb.createTHead().insertRow();
+      const th = (tx, c) => { const e = document.createElement('th'); e.textContent = tx; if (c) e.className = c; hr.appendChild(e); };
+      th('Consultor'); th('Semana', 'tcol'); sm.idx.forEach((i) => th(fmtD(dd.datas[i])));
+      const bd = tb.createTBody();
+      const linha = (nome, arr, cls) => {
+        const tr = bd.insertRow(); if (cls) tr.className = cls;
+        tr.insertCell().textContent = nome;
+        const tt = tr.insertCell(); tt.className = 'tcol'; tt.textContent = brl(arr.reduce((a, b) => a + (b || 0), 0));
+        arr.forEach((val) => { const td = tr.insertCell(); td.textContent = val ? brl(val) : '–'; if (!val) td.className = 'z'; });
+      };
+      dd.linhas.filter((l) => sm.idx.some((i) => l.dias[i])).forEach((l) => linha(l.consultor.charAt(0) + l.consultor.slice(1).toLowerCase(), sm.idx.map((i) => l.dias[i])));
+      linha('Total', vals, 'tot');
+      wrap.appendChild(tb); corpo.appendChild(wrap);
+    });
   }
 
   let ABA = (location.hash === '#vendas') ? 'diaria' : 'resumo';
@@ -657,7 +744,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-03.1';
+  const VERSAO = '2026-12-03.2';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
