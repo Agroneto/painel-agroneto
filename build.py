@@ -52,19 +52,33 @@ def ler_planilha(caminho):
     mi = MESES.index(pm.group(1)); ano = int(pm.group(2)); ano += 2000 if ano < 100 else 0
     diaria = None
     if 'Diaria' in wb.sheetnames:
+        # A aba pode ter vários blocos (um por semana), cada um com a sua linha de datas.
         wd = wb['Diaria']
-        datas = []
-        for c in range(2, wd.max_column + 1):
-            v = wd.cell(1, c).value
-            if isinstance(v, datetime.datetime):
-                datas.append((c, v.date().isoformat()))
-        linhas = []
-        for r in range(2, wd.max_row + 1):
-            nome = wd.cell(r, 1).value
-            if not nome or str(nome).strip().upper().startswith('TOTAL'):
+        cab = {}            # coluna -> data (do bloco atual)
+        por_consultor = {}  # nome -> {data: valor}
+        ordem = []
+        todas = set()
+        for r in range(1, wd.max_row + 1):
+            datas_linha = {c: wd.cell(r, c).value.date().isoformat()
+                           for c in range(2, wd.max_column + 1)
+                           if isinstance(wd.cell(r, c).value, datetime.datetime)}
+            if datas_linha:
+                cab = datas_linha
+                todas.update(datas_linha.values())
                 continue
-            linhas.append({'consultor': str(nome).strip(), 'dias': [num(wd.cell(r, c).value) for c, _ in datas]})
-        diaria = {'datas': [d for _, d in datas], 'linhas': linhas}
+            nome = wd.cell(r, 1).value
+            if not cab or not nome or str(nome).strip().upper().startswith('TOTAL'):
+                continue
+            nome = str(nome).strip()
+            if nome not in por_consultor:
+                por_consultor[nome] = {}
+                ordem.append(nome)
+            for c, d in cab.items():
+                por_consultor[nome][d] = por_consultor[nome].get(d, 0.0) + num(wd.cell(r, c).value)
+        datas = sorted(todas)
+        if datas:
+            linhas = [{'consultor': n, 'dias': [por_consultor[n].get(d, 0.0) for d in datas]} for n in ordem]
+            diaria = {'datas': datas, 'linhas': linhas}
     return {
         'id': f'{ano}-{mi + 1:02d}',
         'nome': f'{NOMES[mi]} {ano}',
