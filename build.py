@@ -191,3 +191,9 @@ if __name__ == '__main__':
     for m in dados['meses']:
         print(f"{m['periodo']}: {len(m['consultores'])} consultores, "
               f"dias úteis {m['dias_uteis_decorridos']}/{m['dias_uteis_mes']} ({m['arquivo']})")
+    c = ultimo['consultores']
+    meta = sum(x['meta_med'] + x['meta_vet'] for x in c)
+    total = sum(x['faturado_med'] + x['a_faturar_med'] + x['faturado_vet'] + x['a_faturar_vet'] for x in c)
+    print(f"RESUMO {ultimo['periodo']}: meta={meta:.2f} total={total:.2f} "
+          f"pct={(total / meta * 100 if meta else 0):.1f} falta={max(meta - total, 0):.2f} "
+          f"faturado_fonte={ultimo.get('faturado_fonte', 'planilha')}")
