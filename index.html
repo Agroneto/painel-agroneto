@@ -671,6 +671,10 @@
           appId: OS_APP_ID, safari_web_id: OS_SAFARI_ID,
           serviceWorkerPath: '/painel-agroneto/OneSignalSDKWorker.js',
           serviceWorkerParam: { scope: '/painel-agroneto/' },
+          welcomeNotification: {
+            title: 'Painel Agroneto',
+            message: 'Pronto! Você vai receber um aviso sempre que os números forem atualizados.',
+          },
         });
       } catch (e) { return; }
       const atualizar = () => {
@@ -830,7 +834,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-09.2';
+  const VERSAO = '2026-12-09.3';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
