@@ -7,7 +7,7 @@ Medicamentos e Vetfós) e os dias úteis da fórmula de projeção da aba
 Resumo Geral. O resultado é criptografado com a senha (AES-GCM, chave
 derivada por PBKDF2-SHA256), e só a página com a senha consegue ler.
 """
-import base64, datetime, json, os, re, sys
+import base64, csv, datetime, json, os, re, sys
 
 import openpyxl
 from cryptography.hazmat.primitives import hashes
@@ -93,6 +93,57 @@ def ler_planilha(caminho):
     }
 
 
+# Nome do vendedor no BI (VW_BI_DASHCOMERCIAL) -> nome da linha na aba Lançamentos
+MAPA_BI = {
+    'TULIO - GERENTE COMERCIAL': 'Tulio',
+    'CLECIA - AGRESTE': 'Clecia',
+    'JOELSON - SERTAO/ALTO': 'Joelson',
+    'ORLANDO - MATA NORTE': 'Orlando',
+    'LUCIANA - ASSIST. VENDAS': 'Luciana',
+    'ESCRITORIO': 'Escritório',
+    'CHATBOT - LUCIANA': 'Luciana - ChatBot',
+}
+
+
+def aplicar_faturado_bi(mes, caminho_csv):
+    """Troca o faturado da planilha pelo do BI (faturado_bi.csv, gerado pelo Power Automate).
+
+    O CSV traz, para o mês corrente, uma linha por vendedor com MEDICAMENTOS e VETFOS.
+    Consultores mapeados que não aparecem no CSV ficam com faturado zero; os não
+    mapeados (rotas sem vendedor no BI) mantêm o valor da planilha.
+    """
+    with open(caminho_csv, newline='', encoding='utf-8-sig') as f:
+        linhas = list(csv.reader(f))
+    if len(linhas) < 2:
+        print('faturado_bi.csv sem linhas; mantendo o faturado da planilha.')
+        return False
+    cab = [re.sub(r'.*\[(.*)\]$', r'\1', c).strip().upper() for c in linhas[0]]
+    iv, im, it = cab.index('NOME_VENDEDOR'), cab.index('MEDICAMENTOS'), cab.index('VETFOS')
+    n = lambda v: float(v) if v not in (None, '') else 0.0
+    bi = {}
+    for l in linhas[1:]:
+        if not l or not l[iv].strip():
+            continue
+        nome = MAPA_BI.get(l[iv].strip().upper())
+        if not nome:
+            nome = l[iv].strip().title()
+            print(f'AVISO: vendedor do BI sem linha na planilha: {l[iv]!r} (incluído como linha nova)')
+        med, vet = bi.get(nome, (0.0, 0.0))
+        bi[nome] = (med + n(l[im]), vet + n(l[it]))
+    por_nome = {c['consultor']: c for c in mes['consultores']}
+    for nome in MAPA_BI.values():
+        if nome in por_nome:
+            por_nome[nome]['faturado_med'], por_nome[nome]['faturado_vet'] = bi.get(nome, (0.0, 0.0))
+    for nome, (med, vet) in bi.items():
+        if nome not in por_nome:
+            mes['consultores'].append({'consultor': nome, 'meta_med': 0.0, 'faturado_med': med, 'a_faturar_med': 0.0,
+                                       'meta_vet': 0.0, 'faturado_vet': vet, 'a_faturar_vet': 0.0})
+    mes['faturado_fonte'] = 'BI'
+    tm = sum(v[0] for v in bi.values()); tv = sum(v[1] for v in bi.values())
+    print(f"Faturado do BI aplicado em {mes['periodo']}: Medicamentos {tm:,.2f} | Vetfós {tv:,.2f}")
+    return True
+
+
 def criptografar(dados, senha):
     salt, iv = os.urandom(16), os.urandom(12)
     chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(senha.encode())
@@ -103,14 +154,28 @@ def criptografar(dados, senha):
 
 if __name__ == '__main__':
     senha = os.environ.get('PAINEL_SENHA')
-    if not senha or len(sys.argv) < 2:
-        raise SystemExit('Uso: PAINEL_SENHA=... python3 build.py planilha1.xlsx [planilha2.xlsx ...]')
+    args = sys.argv[1:]
+    csv_bi = None
+    if '--faturado-bi' in args:
+        i = args.index('--faturado-bi')
+        csv_bi = args[i + 1]
+        del args[i:i + 2]
+    if not senha or not args:
+        raise SystemExit('Uso: PAINEL_SENHA=... python3 build.py [--faturado-bi faturado_bi.csv] planilha1.xlsx [...]')
     meses = {}
-    for caminho in sys.argv[1:]:
+    for caminho in args:
         m = ler_planilha(caminho)
         if m['id'] in meses:
             raise SystemExit(f"Duas planilhas com o mesmo período {m['periodo']}: {meses[m['id']]['arquivo']} e {m['arquivo']}")
         meses[m['id']] = m
+    if csv_bi:
+        # O CSV é sempre do mês corrente (fuso de Fortaleza, UTC-3)
+        hoje = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
+        mid = f'{hoje.year}-{hoje.month:02d}'
+        if mid in meses:
+            aplicar_faturado_bi(meses[mid], csv_bi)
+        else:
+            print(f'Sem planilha do mês {mid}; faturado do BI não aplicado.')
     dados = {
         'gerado_em': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'meses': [meses[k] for k in sorted(meses)],
