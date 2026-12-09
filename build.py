@@ -40,6 +40,10 @@ def ler_planilha(caminho):
     # A projeção da planilha é =TOTAL/decorridos*mes (Resumo Geral!L11)
     m = re.search(r'/(\d+)\*(\d+)', str(wf['Resumo Geral']['L11'].value or ''))
     decorridos, mes = (int(m.group(1)), int(m.group(2))) if m else (None, None)
+    if not m:  # planilha com o bloco CALENDÁRIO (AUTOMÁTICO): dias em Resumo Geral!O10 (mês) e O12 (projeção)
+        rg = wb['Resumo Geral']
+        if isinstance(rg['O10'].value, (int, float)) and isinstance(rg['O12'].value, (int, float)):
+            mes, decorridos = int(rg['O10'].value), int(rg['O12'].value)
     rot = str(wb['Resumo Geral']['F8'].value or '')
     dm = re.search(r'(\d{1,2}/\d{1,2})', rot)
     meta_ate = dm.group(1) if dm else None
