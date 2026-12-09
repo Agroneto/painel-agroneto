@@ -124,11 +124,16 @@ def aplicar_faturado_bi(mes, caminho_csv):
     cab = [re.sub(r'.*\[(.*)\]$', r'\1', c).strip().upper() for c in linhas[0]]
     iv, im, it = cab.index('NOME_VENDEDOR'), cab.index('MEDICAMENTOS'), cab.index('VETFOS')
     n = lambda v: float(v) if v not in (None, '') else 0.0
+    import unicodedata
+    sem_acento = lambda t: ''.join(ch for ch in unicodedata.normalize('NFD', t) if unicodedata.category(ch) != 'Mn').upper().strip()
+    da_planilha = {sem_acento(c['consultor']): c['consultor'] for c in mes['consultores']}
     bi = {}
     for l in linhas[1:]:
         if not l or not l[iv].strip():
             continue
         nome = MAPA_BI.get(l[iv].strip().upper())
+        if not nome:  # ex.: "OLIMPIO - DIRETOR" -> linha "Olimpio" da planilha
+            nome = da_planilha.get(sem_acento(l[iv].split(' - ')[0]))
         if not nome:
             nome = l[iv].strip().title()
             print(f'AVISO: vendedor do BI sem linha na planilha: {l[iv]!r} (incluído como linha nova)')
