@@ -144,6 +144,47 @@ def aplicar_faturado_bi(mes, caminho_csv):
     return True
 
 
+# Dias que não contam como úteis, além de sábado e domingo (mês, dia).
+# 31/12 não é feriado oficial, mas a Agroneto não conta (pedido do usuário).
+FERIADOS = {(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (11, 20), (12, 25), (12, 31)}
+
+
+def dia_util(d):
+    return d.weekday() < 5 and (d.month, d.day) not in FERIADOS
+
+
+def aplicar_dias_auto(mes, agora):
+    """Calcula os dias pela data/hora (Fortaleza), na regra do usuário:
+    meta até = dias úteis até hoje; projeção = até ontem, ou até hoje a partir das 18h;
+    diária = dias do mês − dias da projeção (a página calcula)."""
+    ano, mi = map(int, mes['id'].split('-'))
+    hoje = agora.date()
+    dias = [datetime.date(ano, mi, n) for n in range(1, 32) if _valida(ano, mi, n)]
+    uteis = [d for d in dias if dia_util(d)]
+    total = mes['dias_uteis_mes'] or len(uteis)
+    if mes['dias_uteis_mes'] and mes['dias_uteis_mes'] != len(uteis):
+        print(f"AVISO: a planilha usa {mes['dias_uteis_mes']} dias úteis no mês, o calendário dá {len(uteis)}.")
+    ate_meta = [d for d in uteis if d <= hoje]
+    corte = hoje if agora.hour >= 18 else hoje - datetime.timedelta(days=1)
+    proj = len([d for d in uteis if d <= corte])
+    meta = sum(c['meta_med'] + c['meta_vet'] for c in mes['consultores'])
+    mes['dias_uteis_decorridos'] = max(min(proj, total), 1)
+    if ate_meta:
+        mes['meta_ate_data'] = ate_meta[-1].strftime('%d/%m')
+        mes['meta_ate_valor'] = meta / total * min(len(ate_meta), total)
+    mes['dias_fonte'] = 'auto'
+    print(f"Dias automáticos ({agora:%d/%m %H:%M}): meta até {mes.get('meta_ate_data')} = {len(ate_meta)} dias, "
+          f"projeção {mes['dias_uteis_decorridos']}, restam {max(total - mes['dias_uteis_decorridos'], 0)} de {total}")
+
+
+def _valida(a, m, d):
+    try:
+        datetime.date(a, m, d)
+        return True
+    except ValueError:
+        return False
+
+
 def criptografar(dados, senha):
     salt, iv = os.urandom(16), os.urandom(12)
     chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(senha.encode())
@@ -168,14 +209,16 @@ if __name__ == '__main__':
         if m['id'] in meses:
             raise SystemExit(f"Duas planilhas com o mesmo período {m['periodo']}: {meses[m['id']]['arquivo']} e {m['arquivo']}")
         meses[m['id']] = m
-    if csv_bi:
-        # O CSV é sempre do mês corrente (fuso de Fortaleza, UTC-3)
-        hoje = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
-        mid = f'{hoje.year}-{hoje.month:02d}'
-        if mid in meses:
+    agora = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))  # Fortaleza
+    if os.environ.get('PAINEL_AGORA'):  # só para testes: AAAA-MM-DDTHH:MM
+        agora = datetime.datetime.fromisoformat(os.environ['PAINEL_AGORA'])
+    mid = f'{agora.year}-{agora.month:02d}'
+    if mid in meses:
+        if csv_bi:  # o CSV é sempre do mês corrente
             aplicar_faturado_bi(meses[mid], csv_bi)
-        else:
-            print(f'Sem planilha do mês {mid}; faturado do BI não aplicado.')
+        aplicar_dias_auto(meses[mid], agora)
+    else:
+        print(f'Sem planilha do mês {mid}; faturado do BI e dias automáticos não aplicados.')
     dados = {
         'gerado_em': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'meses': [meses[k] for k in sorted(meses)],
