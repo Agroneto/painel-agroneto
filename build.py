@@ -140,7 +140,7 @@ def aplicar_faturado_bi(mes, caminho_csv):
         med, vet = bi.get(nome, (0.0, 0.0))
         bi[nome] = (med + n(l[im]), vet + n(l[it]))
     por_nome = {c['consultor']: c for c in mes['consultores']}
-    for nome in MAPA_BI.values():
+    for nome in set(MAPA_BI.values()) | set(bi):
         if nome in por_nome:
             por_nome[nome]['faturado_med'], por_nome[nome]['faturado_vet'] = bi.get(nome, (0.0, 0.0))
     for nome, (med, vet) in bi.items():
