@@ -107,6 +107,10 @@
   .dresumo div { background: var(--bg); border-radius: 10px; padding: 8px; }
   .dresumo .k { display: block; font-size: 11px; color: var(--muted); }
   .dresumo .v { display: block; font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .dprecisa { margin-top: 10px; background: var(--brand-soft); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .dprecisa .k { font-size: 13px; }
+  .dprecisa .k small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .dprecisa .v { font-size: 18px; font-weight: 700; color: var(--brand); white-space: nowrap; }
   .semana { margin-top: 12px; }
   .semana-h { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .semana-h .seta { display: inline-block; margin-left: 6px; color: var(--muted); font-size: 12px; transition: transform .2s; }
@@ -240,6 +244,7 @@
       <div class="card">
         <div class="row"><span class="label" style="margin:0">Total vendido no mês</span><span class="mid num" id="d-total"></span></div>
         <div class="dresumo num" id="d-resumo"></div>
+        <div class="dprecisa num" id="d-precisa" hidden></div>
       <p class="note num" id="d-ref"></p>
     </div>
       <div id="d-semanas"></div>
@@ -338,7 +343,7 @@
     return brl(v);
   }
   const SEM_ABERTAS = {}; // chave da semana -> true/false (escolha do usuário)
-  function renderDiaria(dd, metaDiaria) {
+  function renderDiaria(dd, metaDiaria, falta, rest) {
     const tem = !!(dd && dd.datas.length);
     $('tabs').hidden = !tem;
     if (!tem) { abaAtual('resumo'); return; }
@@ -358,7 +363,18 @@
       const b = document.createElement('span'); b.className = 'v'; b.textContent = v;
       c.append(a, b); res.appendChild(c);
     });
-    $('d-ref').textContent = 'Nos gráficos, a linha tracejada é a meta diária de ' + brl(metaDiaria) + '. Barras claras ficaram abaixo dela.';
+    const pr = $('d-precisa'); pr.replaceChildren();
+    if (typeof falta === 'number') {
+      const a = document.createElement('span'); a.className = 'k';
+      a.textContent = falta > 0 ? 'Precisa vender por dia daqui pra frente' : 'Meta do mês batida';
+      const sm = document.createElement('small');
+      sm.textContent = falta > 0 ? brl(falta) + ' faltando · ' + (rest === 0 ? 'último dia útil' : rest + (rest === 1 ? ' dia útil restante' : ' dias úteis restantes')) : '';
+      a.appendChild(sm);
+      const b = document.createElement('span'); b.className = 'v';
+      b.textContent = falta > 0 ? brl(falta / Math.max(rest, 1)) : '✓';
+      pr.append(a, b); pr.hidden = false;
+    } else pr.hidden = true;
+    $('d-ref').textContent = 'Nos gráficos, a linha tracejada é a meta diária original de ' + brl(metaDiaria) + ' (meta do mês ÷ dias úteis). Barras claras ficaram abaixo dela.';
 
     // agrupa por semana (segunda a sexta), dentro do mês
     const semanas = [];
@@ -534,7 +550,7 @@
       barra(b, pp, ritmo);
     });
 
-    renderDiaria(d.diaria, meta / mes);
+    renderDiaria(d.diaria, meta / mes, falta, rest);
 
     const rk = $('rank');
     rk.replaceChildren();
@@ -744,7 +760,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-03.2';
+  const VERSAO = '2026-12-09.1';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
