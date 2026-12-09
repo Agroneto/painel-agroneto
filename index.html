@@ -143,6 +143,9 @@
     background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
     background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
   .acoes { display: flex; gap: 6px; flex-shrink: 0; }
+  .avisos { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; text-align: left; }
+  .avisos p { margin: 0; font-size: 13px; }
+  .avisos .btn { margin-top: 10px; width: 100%; }
   header > div:first-child { min-width: 0; }
   .print-only { display: none; }
   .pdf-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
@@ -152,7 +155,7 @@
   @keyframes gira { to { transform: rotate(360deg); } }
   html.pdf-mode { --bg: #fff; --panel: #fff; --fg: #111; --muted: #555; --line: #d6d6d6; --brand: #1f6b45; --brand-soft: #dcebe2; --ok: #1f8a4c; --track: #e6e6e6; }
   html.pdf-mode #painel { background: #fff; width: 760px; max-width: none; margin: 0; }
-  html.pdf-mode .acoes, html.pdf-mode #sair, html.pdf-mode .stale, html.pdf-mode .tabs { display: none !important; }
+  html.pdf-mode .avisos, html.pdf-mode .acoes, html.pdf-mode #sair, html.pdf-mode .stale, html.pdf-mode .tabs { display: none !important; }
   html.pdf-mode .mes { border: 0; padding: 0; margin-top: 4px; background: none; font-size: 16px; }
   html.pdf-mode .bar .fill { transition: none; }
   html.pdf-mode .dtab-wrap { overflow: visible; }
@@ -163,7 +166,7 @@
     @page { size: A4; margin: 12mm; }
     html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .wrap { max-width: none; padding: 0; }
-    .acoes, #sair, .stale, .tabs { display: none !important; }
+    .avisos, .acoes, #sair, .stale, .tabs { display: none !important; }
     .mes { border: 0; padding: 0; margin-top: 4px; background: none; font-size: 16px; }
     .print-only { display: block; }
     .card, .rank li, .lines > * { break-inside: avoid; page-break-inside: avoid; }
@@ -252,6 +255,10 @@
   </div>
 
   <div class="foot">
+    <div class="avisos" id="avisos" hidden>
+      <p id="avisos-msg"></p>
+      <button class="btn" id="avisos-btn" type="button" hidden>🔔 Ativar avisos</button>
+    </div>
     <div id="foot"></div>
     <button class="icon-btn" id="sair" type="button" style="margin-top:10px">Sair deste aparelho</button>
   </div>
@@ -631,6 +638,69 @@
     $('login').hidden = true;
     $('painel').hidden = false;
     mostrarMes();
+    iniciarAvisos();
+  }
+
+  // Avisos no celular (OneSignal). O aviso é enviado por um script no Google
+  // depois de cada atualização; aqui só se pede a permissão no aparelho.
+  const OS_APP_ID = '25f2a2fc-35a4-4431-b6f2-8ae9425849a6';
+  const OS_SAFARI_ID = 'web.onesignal.auto.2bb5f943-5f36-4c5b-98f3-fab8c5252044';
+  let avisosIniciados = false;
+  function iniciarAvisos() {
+    if (avisosIniciados) return;
+    avisosIniciados = true;
+    const box = $('avisos'), msg = $('avisos-msg'), btn = $('avisos-btn');
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const app = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    const suporta = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
+    if (!suporta) {
+      if (ios && !app) {
+        msg.textContent = '🔔 Para receber um aviso quando os números forem atualizados: toque em Compartilhar → Adicionar à Tela de Início e abra o painel pelo ícone.';
+        box.hidden = false;
+      }
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+    s.defer = true;
+    document.head.appendChild(s);
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async (OneSignal) => {
+      try {
+        await OneSignal.init({
+          appId: OS_APP_ID, safari_web_id: OS_SAFARI_ID,
+          serviceWorkerPath: '/painel-agroneto/OneSignalSDKWorker.js',
+          serviceWorkerParam: { scope: '/painel-agroneto/' },
+        });
+      } catch (e) { return; }
+      const atualizar = () => {
+        const perm = Notification.permission;
+        const ativo = perm === 'granted' && OneSignal.User.PushSubscription.optedIn;
+        if (ativo) {
+          msg.textContent = '🔔 Avisos ativos neste aparelho: você recebe uma notificação quando os números forem atualizados.';
+          btn.hidden = true;
+        } else if (perm === 'denied') {
+          msg.textContent = '🔕 Os avisos estão bloqueados neste aparelho. Para liberar: Ajustes do celular → Notificações → Agroneto.';
+          btn.hidden = true;
+        } else {
+          msg.textContent = 'Receba uma notificação no celular quando os números forem atualizados (manhã e fim da tarde).';
+          btn.hidden = false;
+        }
+        box.hidden = false;
+      };
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await OneSignal.Notifications.requestPermission();
+          if (Notification.permission === 'granted' && !OneSignal.User.PushSubscription.optedIn) await OneSignal.User.PushSubscription.optIn();
+        } catch (e) {}
+        btn.disabled = false;
+        atualizar();
+      });
+      OneSignal.User.PushSubscription.addEventListener('change', atualizar);
+      OneSignal.Notifications.addEventListener('permissionChange', atualizar);
+      atualizar();
+    });
   }
 
   function mostrarMes() {
@@ -760,7 +830,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-09.1';
+  const VERSAO = '2026-12-09.2';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
