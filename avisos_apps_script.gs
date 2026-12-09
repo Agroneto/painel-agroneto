@@ -62,7 +62,7 @@ function enviar_(texto) {
     payload: JSON.stringify({
       app_id: APP_ID,
       target_channel: 'push',
-      included_segments: ['Total Subscriptions'],
+      included_segments: ['Total Users'],
       headings: { en: 'Painel Agroneto', pt: 'Painel Agroneto' },
       contents: { en: texto, pt: texto },
       url: PAINEL,
