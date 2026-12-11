@@ -99,6 +99,8 @@ main{padding:16px 0 48px}
 .fl:first-child{border-top:0}
 .tag{flex:none;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--warnbg);color:var(--warn);white-space:nowrap}
 .tag.nunca{background:var(--g2);color:var(--mut)}
+.ult{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.ult small{font-size:13px;color:var(--mut);white-space:nowrap}
 .nota{font-size:13px;color:var(--mut);margin-top:18px}
 </style>
 <main>
@@ -184,7 +186,7 @@ function falta(){
   const L=V.faltando.filter(c=>!q||(c.nome+' '+c.cidade+' '+c.cod).toLowerCase().includes(q));
   const g={};L.forEach(c=>(g[c.cidade||'Sem cidade']??=[]).push(c));
   const cs=Object.keys(g).sort((a,b)=>g[b].length-g[a].length||a.localeCompare(b));
-  $('lfalta').innerHTML=cs.length?cs.map(cd=>`<div class="cid"><span>${esc(cd)}</span><span>${g[cd].length}</span></div><div class="list">${g[cd].sort((a,b)=>(b.dias??1e9)-(a.dias??1e9)).map(c=>`<div class="fl"><div><div class="cl">${esc(c.nome)}</div><div class="sub">cód. ${esc(c.cod)}${c.uf?' · '+esc(c.uf):''}</div></div><span class="tag${c.dias==null?' nunca':''}">${c.dias==null?'sem visita':'há '+esc(c.dias)+' dias'}</span></div>`).join('')}</div>`).join(''):`<div class="list"><div class="vazio">${q?'Nada encontrado.':'Todos os clientes da carteira já foram visitados este mês.'}</div></div>`;
+  $('lfalta').innerHTML=cs.length?cs.map(cd=>`<div class="cid"><span>${esc(cd)}</span><span>${g[cd].length}</span></div><div class="list">${g[cd].sort((a,b)=>(b.dias??1e9)-(a.dias??1e9)).map(c=>`<div class="fl"><div><div class="cl">${esc(c.nome)}</div><div class="sub">cód. ${esc(c.cod)}${c.uf?' · '+esc(c.uf):''}</div></div><span class="ult">${c.ultima?`<small>última visita ${esc(pd(c.ultima).toLocaleDateString('pt-BR'))}</small>`:''}<span class="tag${c.dias==null?' nunca':''}">${c.dias==null?'sem visita no último ano':'há '+esc(c.dias)+' dias'}</span></span></div>`).join('')}</div>`).join(''):`<div class="list"><div class="vazio">${q?'Nada encontrado.':'Todos os clientes da carteira já foram visitados este mês.'}</div></div>`;
 }
 function mostra(a){aba=a;$('v-dia').hidden=a!=='dia';$('v-falta').hidden=a!=='falta';$('t-dia').setAttribute('aria-selected',a==='dia');$('t-falta').setAttribute('aria-selected',a==='falta')}
 
