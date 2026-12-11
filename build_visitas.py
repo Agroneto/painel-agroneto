@@ -153,7 +153,8 @@ def montar(carteira, visitas, hoje, extra=None):
         faltando.sort(key=lambda x: (x["cidade"]))
         saida["vendedores"].append({
             "id": vid, "nome": curto, "regiao": regiao, "carteira": len(meus),
-            "visitados_mes": len(visitados & set(meus)),
+            "visitados_mes": len(visitados),  # como no BI: clientes distintos visitados no mês, da carteira ou não
+            "visitados_carteira": len(visitados & set(meus)),
             "dias": {d.isoformat(): lista_dia(d) for d in dias[-7:]},
             "faltando": faltando,
         })

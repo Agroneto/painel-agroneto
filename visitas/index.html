@@ -133,7 +133,8 @@ const pd=s=>{const[a,m,d]=s.split('-').map(Number);return new Date(a,m-1,d)};
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const store={get(){try{return localStorage.getItem(KEY)}catch(e){return null}},set(v){try{localStorage.setItem(KEY,v)}catch(e){}},del(){try{localStorage.removeItem(KEY)}catch(e){}}};
 let D=null,V=null,diaSel=null,aba='dia';
-const pc=v=>v.carteira?Math.round(v.visitados_mes/v.carteira*100):0;
+const pc=v=>v.carteira?Math.min(v.visitados_mes/v.carteira*100,100):0;
+const pct=v=>pc(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
 
 async function abrirPack(p,senha){
   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']);
@@ -162,12 +163,14 @@ async function carregar(senha,salvar){
 function mostrarV(){
   $('login').hidden=true;$('troca').hidden=false;$('prog').hidden=false;$('tabs').hidden=false;
   $('nome').textContent=V.nome;$('reg').textContent=V.regiao+(D.vendedores?' · visão do administrador':'');
-  if(D.vendedores){$('vs').hidden=false;$('vs').innerHTML=D.vendedores.map(v=>`<button data-v="${esc(v.id)}" aria-pressed="${v.id===V.id}"><b>${esc(v.nome)}</b>${(v.dias[D.hoje]||[]).length} hoje · ${pc(v)}% mês</button>`).join('')}
+  if(D.vendedores){$('vs').hidden=false;$('vs').innerHTML=D.vendedores.map(v=>`<button data-v="${esc(v.id)}" aria-pressed="${v.id===V.id}"><b>${esc(v.nome)}</b>${(v.dias[D.hoje]||[]).length} hoje · ${pct(v)} mês</button>`).join('')}
   $('pv').textContent=V.visitados_mes;$('pc').textContent=V.carteira;
-  const p=pc(V);$('pp').textContent=p+'%';
+  const p=pc(V);$('pp').textContent=pct(V);
   requestAnimationFrame(()=>$('pb').style.width=p+'%');
   const ds=Object.keys(V.dias);diaSel=ds.includes(D.hoje)?D.hoje:(ds[ds.length-1]||D.hoje);
   $('cf').textContent=V.faltando.length;$('busca').value='';
+  const fora=V.visitados_carteira!=null?V.visitados_mes-V.visitados_carteira:0;
+  $('nota').textContent=(D.amostra?'Amostra. ':'')+'Visitados = clientes distintos visitados no mês, como no BI'+(fora?` (${fora} fora da carteira)`:'')+'. "Faltando" = clientes ativos da carteira sem visita desde o dia 1º.';
   dias();falta();mostra(aba);
 }
 function dias(){
