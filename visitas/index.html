@@ -36,6 +36,7 @@ header{background:var(--g);color:#fff;padding:18px 0 22px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .top h1{font-size:30px;line-height:1.05;margin:0;font-weight:700}
 .reg{opacity:.8;font-size:14px}
+.acoes{display:flex;gap:8px;flex:none}
 .troca{background:rgba(255,255,255,.14);border:0;border-radius:10px;padding:10px 14px;min-height:44px;color:#fff;font-size:14px}
 .prog{margin-top:18px}
 .prog .n{font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -52,7 +53,7 @@ header{background:var(--g);color:#fff;padding:18px 0 22px}
   <div class="wrap">
     <div class="top">
       <div><h1 id="nome">Visitas</h1><div class="reg" id="reg">Agroneto</div></div>
-      <button class="troca" id="troca" hidden>Sair</button>
+      <div class="acoes"><button class="troca" id="recarregar" hidden aria-label="Atualizar">↻ Atualizar</button><button class="troca" id="troca" hidden>Sair</button></div>
     </div>
     <div class="prog" id="prog" hidden>
       <div class="n"><span><b id="pv">0</b> de <span id="pc">0</span> clientes visitados no mês</span><span id="pp"></span></div>
@@ -144,7 +145,7 @@ async function abrirPack(p,senha){
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(p.iv)},k,b64(p.ct))));
 }
 function login(msg){
-  V=null;['troca','prog','tabs','v-dia','v-falta','vs'].forEach(i=>$(i).hidden=true);
+  V=null;['troca','recarregar','prog','tabs','v-dia','v-falta','vs'].forEach(i=>$(i).hidden=true);
   $('nome').textContent='Visitas';$('reg').textContent='Agroneto';$('upd').textContent='';$('nota').textContent='';
   $('login').hidden=false;$('err').textContent=msg||'';$('entrar').disabled=false;$('entrar').textContent='Entrar';
 }
@@ -157,13 +158,14 @@ async function carregar(senha,salvar){
   if(!d){store.del();return login(salvar?'Senha incorreta.':'')}
   if(salvar)store.set(senha);
   D=d;V=d.vendedor||d.vendedores[0];
+  try{const ss=JSON.parse(sessionStorage.getItem('visitas_tela')||'{}');if(d.vendedores&&ss.v)V=d.vendedores.find(v=>v.id===ss.v)||V;if(ss.aba)aba=ss.aba}catch(e){}
   const a=new Date(d.atualizado);
   $('upd').textContent='Atualizado em '+a.toLocaleDateString('pt-BR')+' às '+a.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   $('nota').textContent=(d.amostra?'Amostra com dados do BI até '+pd(d.hoje).toLocaleDateString('pt-BR')+' ("hoje" = esse dia). ':'')+'"Faltando" = clientes ativos da carteira sem visita desde o dia 1º do mês.';
   mostrarV();
 }
 function mostrarV(){
-  $('login').hidden=true;$('troca').hidden=false;$('prog').hidden=false;$('tabs').hidden=false;
+  $('login').hidden=true;$('troca').hidden=false;$('recarregar').hidden=false;$('prog').hidden=false;$('tabs').hidden=false;
   $('nome').textContent=V.nome;$('reg').textContent=V.regiao+(D.vendedores?' · visão do administrador':'');
   if(D.vendedores){$('vs').hidden=false;$('vs').innerHTML=D.vendedores.map(v=>`<button data-v="${esc(v.id)}" aria-pressed="${v.id===V.id}"><b>${esc(v.nome)}</b>${(v.dias[D.hoje]||[]).length} hoje · ${pct(v)} mês</button>`).join('')}
   $('pv').textContent=V.visitados_mes;$('pc').textContent=V.carteira;
@@ -191,6 +193,8 @@ function falta(){
 function mostra(a){aba=a;$('v-dia').hidden=a!=='dia';$('v-falta').hidden=a!=='falta';$('t-dia').setAttribute('aria-selected',a==='dia');$('t-falta').setAttribute('aria-selected',a==='falta')}
 
 $('t-dia').onclick=()=>mostra('dia');$('t-falta').onclick=()=>mostra('falta');
+$('recarregar').onclick=()=>{try{sessionStorage.setItem('visitas_tela',JSON.stringify({v:V&&V.id,aba}))}catch(e){}location.replace(location.pathname+'?v='+Date.now())};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&V){const s=store.get();if(s)carregar(s,false)}});
 $('troca').onclick=()=>{store.del();$('senha').value='';login()};
 $('dias').onclick=e=>{const b=e.target.closest('[data-d]');if(b){diaSel=b.dataset.d;dias()}};
 $('busca').oninput=falta;
