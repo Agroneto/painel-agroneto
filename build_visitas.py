@@ -1,7 +1,8 @@
 """Gera visitas/dados.json (criptografado, uma senha por vendedor).
 
 Cada vendedor só consegue abrir a própria parte, com a própria senha.
-Senhas em VISITAS_SENHAS, no formato  joelson=...;clecia=...;orlando=...
+Senhas em VISITAS_SENHAS, no formato  joelson=...;clecia=...;orlando=...;adm=...
+(adm abre todos os vendedores)
 
 Fontes de dados (uma delas):
     python3 build_visitas.py --banco                      (rede da empresa, pyodbc)
@@ -119,7 +120,9 @@ def senhas():
     falta = ids - set(s)
     if falta:
         raise SystemExit("Faltam senhas em VISITAS_SENHAS para: " + ", ".join(sorted(falta)))
-    if len(set(s[i] for i in ids)) < len(ids):
+    if "adm" not in s:
+        raise SystemExit("Falta a senha do administrador (adm=...) em VISITAS_SENHAS.")
+    if len(set(s[i] for i in ids | {"adm"})) < len(ids) + 1:
         raise SystemExit("Cada vendedor precisa de uma senha diferente.")
     return s
 
@@ -136,6 +139,7 @@ if __name__ == "__main__":
     comum = {k: dados[k] for k in ("atualizado", "hoje", "mes")}
     comum["amostra"] = sys.argv[1] == "--pbix"
     packs = [criptografar({**comum, "vendedor": v}, S[v["id"]]) for v in dados["vendedores"]]
+    packs.append(criptografar({**comum, "vendedores": dados["vendedores"]}, S["adm"]))
     import random; random.shuffle(packs)  # a ordem não revela quem é quem
     with open(SAIDA, "w", encoding="utf-8") as f:
         json.dump({"v": 2, "gerado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "packs": packs}, f)
