@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Visitas Agroneto</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Visitas">
+<meta name="theme-color" content="#1f6b45">
+<style>
+/* VOICE: direto, de campo — o vendedor lê no celular entre um cliente e outro
+   IDEA: a ficha de rota do vendedor: o que já foi feito e quem falta
+   PICTURE: barra de progresso da carteira no topo + lista de horários grandes
+   COLOUR and TYPE: verde Agroneto #1f6b45 dominante, branco, âmbar para "faltando"; Inter
+   LAYOUT: coluna única de 640px, cabeçalho verde de ponta a ponta, abas fixas */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f4,#0c1410);--card:light-dark(#fff,#15211b);--ink:light-dark(#13201a,#e8efe9);--mut:light-dark(#5c6b63,#94a69b);--line:light-dark(#e2e8e4,#24342b);--g:#1f6b45;--g2:light-dark(#e3f1e8,#173826);--warn:light-dark(#b45309,#f5a524);--warnbg:light-dark(#fdf1e2,#33240f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #7fd1a0;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--g);color:#fff;padding:18px 0 22px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top h1{font-size:30px;line-height:1.05;margin:0;font-weight:700}
+.reg{opacity:.8;font-size:14px}
+.troca{background:rgba(255,255,255,.14);border:0;border-radius:10px;padding:10px 14px;min-height:44px;color:#fff;font-size:14px}
+.prog{margin-top:18px}
+.prog .n{font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.prog .n b{font-size:24px}
+.bar{height:12px;background:rgba(255,255,255,.2);border-radius:99px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:#9be3b8;border-radius:99px;width:0;transition:width .8s ease}
+.upd{font-size:13px;opacity:.75;margin-top:10px}
+</style>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div><h1 id="nome">Visitas</h1><div class="reg" id="reg">Agroneto</div></div>
+      <button class="troca" id="troca" hidden>Sair</button>
+    </div>
+    <div class="prog" id="prog" hidden>
+      <div class="n"><span><b id="pv">0</b> de <span id="pc">0</span> clientes visitados no mês</span><span id="pp"></span></div>
+      <div class="bar"><i id="pb"></i></div>
+    </div>
+    <div class="upd" id="upd"></div>
+  </div>
+</header>
+
+<style>
+.tabs{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs .wrap{display:flex;gap:4px}
+.tab{flex:1;border:0;background:none;padding:14px 8px;min-height:48px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--g)}
+.tab .c{display:inline-block;margin-left:6px;font-size:13px;padding:1px 8px;border-radius:99px;background:var(--g2)}
+.tab.f .c{background:var(--warnbg);color:var(--warn)}
+</style>
+<nav class="tabs" id="tabs" hidden>
+  <div class="wrap">
+    <button class="tab" id="t-dia" aria-selected="true">Visitas do dia<span class="c" id="cd">0</span></button>
+    <button class="tab f" id="t-falta" aria-selected="false">Faltando<span class="c" id="cf">0</span></button>
+  </div>
+</nav>
+
+<style>
+main{padding:16px 0 48px}
+.dias{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px}
+.dia{flex:none;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 14px;min-height:44px;text-align:center;font-size:14px}
+.dia b{display:block;font-size:17px}
+.dia[aria-pressed=true]{background:var(--g);border-color:var(--g);color:#fff}
+.list{background:var(--card);border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.it{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;padding:14px 16px;border-top:1px solid var(--line)}
+.it:first-child{border-top:0}
+.hr{font-size:20px;font-weight:700;color:var(--g);white-space:nowrap;font-variant-numeric:tabular-nums}
+:root[data-theme=dark] .hr{color:#7fd1a0}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .hr{color:#7fd1a0}}
+.cl{font-weight:600;line-height:1.3}
+.sub{color:var(--mut);font-size:14px}
+.vazio{padding:28px 16px;text-align:center;color:var(--mut)}
+.busca{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:12px;min-height:48px}
+.cid{font-size:14px;font-weight:700;color:var(--mut);margin:18px 4px 8px;display:flex;justify-content:space-between}
+.fl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.fl:first-child{border-top:0}
+.tag{flex:none;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--warnbg);color:var(--warn);white-space:nowrap}
+.tag.nunca{background:var(--g2);color:var(--mut)}
+.nota{font-size:13px;color:var(--mut);margin-top:18px}
+</style>
+<main>
+  <div class="wrap">
+    <form id="login" hidden autocomplete="on" style="max-width:360px;margin:24px auto 0">
+      <h2 style="font-size:22px;margin:0 0 6px">Entrar</h2>
+      <p class="sub" style="margin:0 0 14px">Digite a sua senha de vendedor.</p>
+      <input type="text" name="username" value="vendedor" autocomplete="username" hidden>
+      <input class="busca" id="senha" type="password" placeholder="Senha" autocomplete="current-password" required>
+      <button class="dia" id="entrar" type="submit" aria-pressed="true" style="width:100%;font-weight:600;font-size:16px">Entrar</button>
+      <p id="err" style="color:var(--warn);min-height:1.5em"></p>
+    </form>
+    <section id="v-dia" hidden>
+      <div class="dias" id="dias"></div>
+      <div class="list" id="ldia"></div>
+    </section>
+    <section id="v-falta" hidden>
+      <input class="busca" id="busca" type="search" placeholder="Buscar cliente ou cidade" autocomplete="off">
+      <div id="lfalta"></div>
+    </section>
+    <p class="nota" id="nota">Carregando…</p>
+  </div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='agroneto_visitas_senha';
+const SEM=['dom','seg','ter','qua','qui','sex','sáb'];
+const pd=s=>{const[a,m,d]=s.split('-').map(Number);return new Date(a,m-1,d)};
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const store={get(){try{return localStorage.getItem(KEY)}catch(e){return null}},set(v){try{localStorage.setItem(KEY,v)}catch(e){}},del(){try{localStorage.removeItem(KEY)}catch(e){}}};
+let D=null,V=null,diaSel=null,aba='dia';
+
+async function abrirPack(p,senha){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']);
+  const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(p.salt),iterations:p.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(p.iv)},k,b64(p.ct))));
+}
+function login(msg){
+  V=null;['troca','prog','tabs','v-dia','v-falta'].forEach(i=>$(i).hidden=true);
+  $('nome').textContent='Visitas';$('reg').textContent='Agroneto';$('upd').textContent='';$('nota').textContent='';
+  $('login').hidden=false;$('err').textContent=msg||'';$('entrar').disabled=false;$('entrar').textContent='Entrar';
+}
+async function carregar(senha,salvar){
+  let pk;
+  try{const r=await fetch('dados.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;pk=await r.json()}
+  catch(e){return login('Não foi possível baixar os dados. Verifique a internet.')}
+  let d=null;
+  for(const p of pk.packs){try{d=await abrirPack(p,senha);break}catch(e){}}
+  if(!d){store.del();return login(salvar?'Senha incorreta.':'')}
+  if(salvar)store.set(senha);
+  D=d;V=d.vendedor;
+  const a=new Date(d.atualizado);
+  $('upd').textContent='Atualizado em '+a.toLocaleDateString('pt-BR')+' às '+a.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  $('nota').textContent=(d.amostra?'Amostra com dados do BI até '+pd(d.hoje).toLocaleDateString('pt-BR')+' ("hoje" = esse dia). ':'')+'"Faltando" = clientes ativos da carteira sem visita desde o dia 1º do mês.';
+  mostrarV();
+}
+function mostrarV(){
+  $('login').hidden=true;$('troca').hidden=false;$('prog').hidden=false;$('tabs').hidden=false;
+  $('nome').textContent=V.nome;$('reg').textContent=V.regiao;
+  $('pv').textContent=V.visitados_mes;$('pc').textContent=V.carteira;
+  const p=V.carteira?Math.round(V.visitados_mes/V.carteira*100):0;$('pp').textContent=p+'%';
+  requestAnimationFrame(()=>$('pb').style.width=p+'%');
+  const ds=Object.keys(V.dias);diaSel=ds.includes(D.hoje)?D.hoje:(ds[ds.length-1]||D.hoje);
+  $('cf').textContent=V.faltando.length;$('busca').value='';
+  dias();falta();mostra(aba);
+}
+function dias(){
+  const ds=Object.keys(V.dias);if(!ds.includes(D.hoje))ds.push(D.hoje);
+  $('dias').innerHTML=ds.map(d=>{const x=pd(d);return `<button class="dia" data-d="${esc(d)}" aria-pressed="${d===diaSel}">${d===D.hoje?'hoje':SEM[x.getDay()]}<b>${x.getDate()}/${x.getMonth()+1}</b></button>`}).join('');
+  const L=V.dias[diaSel]||[];$('cd').textContent=(V.dias[D.hoje]||[]).length;
+  $('ldia').innerHTML=L.length?L.map(c=>`<div class="it"><div class="hr">${esc(c.hora||'—')}</div><div><div class="cl">${esc(c.nome)}</div><div class="sub">${esc(c.cidade)}${c.uf?' – '+esc(c.uf):''} · cód. ${esc(c.cod)}</div></div></div>`).join(''):`<div class="vazio">Nenhuma visita registrada ${diaSel===D.hoje?'hoje ainda':'neste dia'}.</div>`;
+}
+function falta(){
+  const q=$('busca').value.trim().toLowerCase();
+  const L=V.faltando.filter(c=>!q||(c.nome+' '+c.cidade+' '+c.cod).toLowerCase().includes(q));
+  const g={};L.forEach(c=>(g[c.cidade||'Sem cidade']??=[]).push(c));
+  const cs=Object.keys(g).sort((a,b)=>g[b].length-g[a].length||a.localeCompare(b));
+  $('lfalta').innerHTML=cs.length?cs.map(cd=>`<div class="cid"><span>${esc(cd)}</span><span>${g[cd].length}</span></div><div class="list">${g[cd].sort((a,b)=>(b.dias??1e9)-(a.dias??1e9)).map(c=>`<div class="fl"><div><div class="cl">${esc(c.nome)}</div><div class="sub">cód. ${esc(c.cod)}${c.uf?' · '+esc(c.uf):''}</div></div><span class="tag${c.dias==null?' nunca':''}">${c.dias==null?'sem visita':'há '+esc(c.dias)+' dias'}</span></div>`).join('')}</div>`).join(''):`<div class="list"><div class="vazio">${q?'Nada encontrado.':'Todos os clientes da carteira já foram visitados este mês.'}</div></div>`;
+}
+function mostra(a){aba=a;$('v-dia').hidden=a!=='dia';$('v-falta').hidden=a!=='falta';$('t-dia').setAttribute('aria-selected',a==='dia');$('t-falta').setAttribute('aria-selected',a==='falta')}
+
+$('t-dia').onclick=()=>mostra('dia');$('t-falta').onclick=()=>mostra('falta');
+$('troca').onclick=()=>{store.del();$('senha').value='';login()};
+$('dias').onclick=e=>{const b=e.target.closest('[data-d]');if(b){diaSel=b.dataset.d;dias()}};
+$('busca').oninput=falta;
+$('login').onsubmit=e=>{e.preventDefault();const s=$('senha').value;if(!s)return;$('entrar').disabled=true;$('entrar').textContent='Abrindo…';carregar(s,true)};
+const s0=store.get();s0?carregar(s0,false):login();
+}
+</script>
+</body>
+</html>

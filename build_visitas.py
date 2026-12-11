@@ -1,0 +1,143 @@
+"""Gera visitas/dados.json (criptografado, uma senha por vendedor).
+
+Cada vendedor só consegue abrir a própria parte, com a própria senha.
+Senhas em VISITAS_SENHAS, no formato  joelson=...;clecia=...;orlando=...
+
+Fontes de dados (uma delas):
+    python3 build_visitas.py --banco                      (rede da empresa, pyodbc)
+    python3 build_visitas.py --pbix VISITAS.pbix CARTEIRA.pbix   (amostra a partir do cache do BI)
+"""
+import base64, json, os, sys, datetime as dt
+from collections import defaultdict
+
+SERVIDOR = "10.1.3.241"
+BANCO = "BI_AGRONETO"
+# Carteira (como está no BI) -> nome curto, região
+VENDEDORES = {
+    "JOELSON - SERTAO/ALTO": ("joelson", "Joelson", "Sertão / Alto"),
+    "CLECIA - AGRESTE": ("clecia", "Clécia", "Agreste"),
+    "ORLANDO - MATA NORTE": ("orlando", "Orlando", "Mata Norte"),
+}
+SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "visitas", "dados.json")
+ITER = 250_000
+
+
+def ler_banco():
+    import pyodbc
+    drivers = [d for d in pyodbc.drivers() if "SQL Server" in d]
+    con = pyodbc.connect(f"DRIVER={{{drivers[-1]}}};SERVER={SERVIDOR};DATABASE={BANCO};Trusted_Connection=yes;")
+    cur = con.cursor()
+    nomes = ",".join("?" * len(VENDEDORES))
+    cur.execute(f"SELECT NOME_VENDEDOR, CODIGO_CLIENTE, NOME_CLIENTE, CIDADE_COBRANCA, UF_COBRANCA "
+                f"FROM VW_BI_CADASTRO_CLIENTES WHERE ATIVO='S' AND NOME_VENDEDOR IN ({nomes})", *VENDEDORES)
+    carteira = [tuple(r) for r in cur.fetchall()]
+    cur.execute(f"SELECT NOME_VENDEDOR, CODIGO_CLIENTE, data_hora_inicial "
+                f"FROM VW_BI_GESTAO_VISITAS_COMPLETO WHERE NOME_VENDEDOR IN ({nomes}) AND data_hora_inicial IS NOT NULL", *VENDEDORES)
+    visitas = [(r[0], r[1], r[2]) for r in cur.fetchall()]
+    return carteira, visitas, dt.date.today()
+
+
+def ler_pbix(arq_visitas, arq_carteira):
+    from pbixray import PBIXRay
+    c = PBIXRay(arq_carteira).get_table("CADCLIENTES")
+    c = c[(c.ATIVO == "S") & c.NOME_VENDEDOR.isin(list(VENDEDORES))]
+    carteira = list(c[["NOME_VENDEDOR", "CODIGO_CLIENTE", "NOME_CLIENTE", "CIDADE_COBRANCA", "UF_COBRANCA"]].itertuples(index=False, name=None))
+    m = PBIXRay(arq_visitas)
+    v = m.get_table("VISITAS")
+    v = v[v.NOME_VENDEDOR.isin(list(VENDEDORES)) & v.data_hora_inicial.notna()]
+    # o cache do BI guarda só a data; recupera a hora da última visita quando existe
+    g = m.get_table("GESTAO_VISITAS").dropna(subset=["data_hora_inicial"])
+    horas = {(r.NOME_VENDEDOR, int(r.CODIGO_CLIENTE), r.data_hora_inicial.date()): r.data_hora_inicial.to_pydatetime() for r in g.itertuples()}
+    visitas = []
+    for r in v.itertuples():
+        d = r.data_hora_inicial.date()
+        visitas.append((r.NOME_VENDEDOR, int(r.CODIGO_CLIENTE), horas.get((r.NOME_VENDEDOR, int(r.CODIGO_CLIENTE), d), dt.datetime.combine(d, dt.time()))))
+    ref = max(x[2] for x in visitas).date()
+    return carteira, visitas, ref
+
+
+def montar(carteira, visitas, hoje):
+    inicio_mes = hoje.replace(day=1)
+    cli = {}
+    for vend, cod, nome, cid, uf in carteira:
+        cli[(vend, int(cod))] = {"cod": int(cod), "nome": (nome or "").strip(), "cidade": (cid or "").strip().title(), "uf": (uf or "").strip()}
+    ultima = {}
+    por_dia = defaultdict(list)
+    for vend, cod, quando in visitas:
+        if isinstance(quando, dt.date) and not isinstance(quando, dt.datetime):
+            quando = dt.datetime.combine(quando, dt.time())
+        k = (vend, int(cod))
+        if quando.date() <= hoje and (k not in ultima or quando > ultima[k]):
+            ultima[k] = quando
+        por_dia[(vend, quando.date())].append((int(cod), quando))
+    saida = {"atualizado": dt.datetime.now().isoformat(timespec="minutes"), "hoje": hoje.isoformat(),
+             "mes": inicio_mes.isoformat(), "vendedores": []}
+    for vend, (vid, curto, regiao) in VENDEDORES.items():
+        meus = {cod: c for (v, cod), c in cli.items() if v == vend}
+        dias = sorted({d for (v, d) in por_dia if v == vend and inicio_mes <= d <= hoje})
+        visitados = {cod for (v, d) in por_dia if v == vend and inicio_mes <= d <= hoje for cod, _ in por_dia[(v, d)]}
+
+        def lista_dia(d):
+            vistos, out = set(), []
+            for cod, q in sorted(por_dia.get((vend, d), []), key=lambda x: x[1]):
+                if cod in vistos: continue
+                vistos.add(cod)
+                c = meus.get(cod, {"cod": cod, "nome": f"Cliente {cod}", "cidade": "", "uf": ""})
+                out.append({**c, "hora": q.strftime("%H:%M") if (q.hour or q.minute) else ""})
+            return out
+        faltando = []
+        for cod, c in meus.items():
+            if cod in visitados: continue
+            u = ultima.get((vend, cod))
+            faltando.append({**c, "ultima": u.date().isoformat() if u else None, "dias": (hoje - u.date()).days if u else None})
+        faltando.sort(key=lambda x: (x["dias"] is None, -(x["dias"] or 0)))
+        faltando.sort(key=lambda x: (x["cidade"]))
+        saida["vendedores"].append({
+            "id": vid, "nome": curto, "regiao": regiao, "carteira": len(meus),
+            "visitados_mes": len(visitados & set(meus)),
+            "dias": {d.isoformat(): lista_dia(d) for d in dias[-7:]},
+            "faltando": faltando,
+        })
+    return saida
+
+
+def criptografar(dados, senha):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    salt, iv = os.urandom(16), os.urandom(12)
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(senha.encode())
+    ct = AESGCM(chave).encrypt(iv, json.dumps(dados, ensure_ascii=False, separators=(",", ":")).encode(), None)
+    b = lambda x: base64.b64encode(x).decode()
+    return {"v": 1, "iter": ITER, "salt": b(salt), "iv": b(iv), "ct": b(ct)}
+
+
+def senhas():
+    bruto = os.environ.get("VISITAS_SENHAS", "")
+    s = dict(p.split("=", 1) for p in bruto.split(";") if "=" in p)
+    ids = {v[0] for v in VENDEDORES.values()}
+    falta = ids - set(s)
+    if falta:
+        raise SystemExit("Faltam senhas em VISITAS_SENHAS para: " + ", ".join(sorted(falta)))
+    if len(set(s[i] for i in ids)) < len(ids):
+        raise SystemExit("Cada vendedor precisa de uma senha diferente.")
+    return s
+
+
+if __name__ == "__main__":
+    S = senhas()
+    if len(sys.argv) > 1 and sys.argv[1] == "--pbix":
+        carteira, visitas, hoje = ler_pbix(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) > 1 and sys.argv[1] == "--banco":
+        carteira, visitas, hoje = ler_banco()
+    else:
+        raise SystemExit(__doc__)
+    dados = montar(carteira, visitas, hoje)
+    comum = {k: dados[k] for k in ("atualizado", "hoje", "mes")}
+    comum["amostra"] = sys.argv[1] == "--pbix"
+    packs = [criptografar({**comum, "vendedor": v}, S[v["id"]]) for v in dados["vendedores"]]
+    import random; random.shuffle(packs)  # a ordem não revela quem é quem
+    with open(SAIDA, "w", encoding="utf-8") as f:
+        json.dump({"v": 2, "gerado_em": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "packs": packs}, f)
+    for v in dados["vendedores"]:
+        print(f'{v["nome"]}: {v["visitados_mes"]}/{v["carteira"]} visitados no mês, {len(v["faltando"])} faltando, dias: {list(v["dias"])}')
