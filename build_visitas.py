@@ -7,6 +7,8 @@ Senhas em VISITAS_SENHAS, no formato  joelson=...;clecia=...;orlando=...;adm=...
 Fontes de dados (uma delas):
     python3 build_visitas.py --banco                      (rede da empresa, pyodbc)
     python3 build_visitas.py --pbix VISITAS.pbix CARTEIRA.pbix   (amostra a partir do cache do BI)
+    python3 build_visitas.py --supervisor vis.json nomes.json VISITAS.pbix CARTEIRA.pbix
+        (visitas recentes do SB Supervisor + carteira e histórico do BI)
 """
 import base64, json, os, sys, datetime as dt
 from collections import defaultdict
@@ -57,7 +59,32 @@ def ler_pbix(arq_visitas, arq_carteira):
     return carteira, visitas, ref
 
 
-def montar(carteira, visitas, hoje):
+SUP = {"JOELSON": "JOELSON - SERTAO/ALTO", "CLECIA": "CLECIA - AGRESTE", "ORLANDO": "ORLANDO - MATA NORTE"}
+
+
+def ler_supervisor(arq_vis, arq_nomes, arq_visitas_pbix, arq_carteira_pbix):
+    """Carteira e histórico do cache do BI + visitas recentes exportadas do SB Supervisor."""
+    carteira, hist, _ = ler_pbix(arq_visitas_pbix, arq_carteira_pbix)
+    sup = json.load(open(arq_vis, encoding="utf-8"))
+    nomes = json.load(open(arq_nomes, encoding="utf-8"))
+    novas = []
+    for nome, lst in sup.items():
+        vend = SUP.get(nome.upper())
+        if not vend:
+            continue
+        for cod, quando in lst:
+            novas.append((vend, int(cod), dt.datetime.strptime(quando, "%d/%m/%Y %H:%M:%S")))
+    inicio = min(v[2] for v in novas).date()
+    visitas = [v for v in hist if v[2].date() < inicio] + novas
+    extra = {}
+    for cod, (n, end) in nomes.items():
+        cid, _, uf = end.rpartition(" - ")
+        extra[int(cod)] = {"cod": int(cod), "nome": n.strip(), "cidade": cid.strip().title(), "uf": uf.strip()}
+    return carteira, visitas, dt.date.today(), extra
+
+
+def montar(carteira, visitas, hoje, extra=None):
+    extra = extra or {}
     inicio_mes = hoje.replace(day=1)
     cli = {}
     for vend, cod, nome, cid, uf in carteira:
@@ -83,7 +110,7 @@ def montar(carteira, visitas, hoje):
             for cod, q in sorted(por_dia.get((vend, d), []), key=lambda x: x[1]):
                 if cod in vistos: continue
                 vistos.add(cod)
-                c = meus.get(cod, {"cod": cod, "nome": f"Cliente {cod}", "cidade": "", "uf": ""})
+                c = meus.get(cod) or extra.get(cod) or {"cod": cod, "nome": f"Cliente {cod}", "cidade": "", "uf": ""}
                 out.append({**c, "hora": q.strftime("%H:%M") if (q.hour or q.minute) else ""})
             return out
         faltando = []
@@ -133,9 +160,11 @@ if __name__ == "__main__":
         carteira, visitas, hoje = ler_pbix(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "--banco":
         carteira, visitas, hoje = ler_banco()
+    elif len(sys.argv) > 1 and sys.argv[1] == "--supervisor":
+        carteira, visitas, hoje, extra = ler_supervisor(*sys.argv[2:6])
     else:
         raise SystemExit(__doc__)
-    dados = montar(carteira, visitas, hoje)
+    dados = montar(carteira, visitas, hoje, locals().get("extra"))
     comum = {k: dados[k] for k in ("atualizado", "hoje", "mes")}
     comum["amostra"] = sys.argv[1] == "--pbix"
     packs = [criptografar({**comum, "vendedor": v}, S[v["id"]]) for v in dados["vendedores"]]
