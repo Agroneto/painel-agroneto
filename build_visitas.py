@@ -5,6 +5,7 @@ Senhas em VISITAS_SENHAS, no formato  joelson=...;clecia=...;orlando=...;adm=...
 (adm abre todos os vendedores)
 
 Fontes de dados (uma delas):
+    python3 build_visitas.py --csv visitas_bi.csv carteira_bi.csv   (exportados do Power BI pelo Power Automate)
     python3 build_visitas.py --banco                      (rede da empresa, pyodbc)
     python3 build_visitas.py --pbix VISITAS.pbix CARTEIRA.pbix   (amostra a partir do cache do BI)
     python3 build_visitas.py --supervisor vis.json nomes.json VISITAS.pbix CARTEIRA.pbix
@@ -57,6 +58,36 @@ def ler_pbix(arq_visitas, arq_carteira):
         visitas.append((r.NOME_VENDEDOR, int(r.CODIGO_CLIENTE), horas.get((r.NOME_VENDEDOR, int(r.CODIGO_CLIENTE), d), dt.datetime.combine(d, dt.time()))))
     ref = max(x[2] for x in visitas).date()
     return carteira, visitas, ref
+
+
+def _csv(caminho):
+    import csv, re
+    with open(caminho, newline="", encoding="utf-8-sig") as f:
+        linhas = list(csv.reader(f))
+    cab = [re.sub(r".*\[(.*)\]$", r"\1", c).strip().upper() for c in linhas[0]]
+    return [dict(zip(cab, l)) for l in linhas[1:] if any(x.strip() for x in l)]
+
+
+def _data(v):
+    v = v.strip()
+    for f in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%m/%d/%Y %I:%M:%S %p", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y"):
+        try:
+            return dt.datetime.strptime(v.split(".")[0].replace("Z", ""), f)
+        except ValueError:
+            pass
+    raise ValueError(f"data não reconhecida: {v!r}")
+
+
+def ler_csv(arq_visitas, arq_carteira):
+    """CSVs exportados do Power BI online pelo Power Automate (visitas_bi.csv e carteira_bi.csv)."""
+    carteira = [(r["NOME_VENDEDOR"], int(float(r["CODIGO_CLIENTE"])), r.get("NOME_CLIENTE", ""), r.get("CIDADE", ""), r.get("UF", ""))
+                for r in _csv(arq_carteira) if r.get("NOME_VENDEDOR") in VENDEDORES and r.get("CODIGO_CLIENTE")]
+    visitas = [(r["NOME_VENDEDOR"], int(float(r["CODIGO_CLIENTE"])), _data(r["DATA"]))
+               for r in _csv(arq_visitas) if r.get("NOME_VENDEDOR") in VENDEDORES and r.get("DATA", "").strip()]
+    if not carteira:
+        raise SystemExit("carteira_bi.csv sem clientes dos vendedores do painel.")
+    hoje = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date()
+    return carteira, visitas, hoje
 
 
 SUP = {"JOELSON": "JOELSON - SERTAO/ALTO", "CLECIA": "CLECIA - AGRESTE", "ORLANDO": "ORLANDO - MATA NORTE"}
@@ -160,6 +191,8 @@ if __name__ == "__main__":
         carteira, visitas, hoje = ler_pbix(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "--banco":
         carteira, visitas, hoje = ler_banco()
+    elif len(sys.argv) > 1 and sys.argv[1] == "--csv":
+        carteira, visitas, hoje = ler_csv(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "--supervisor":
         carteira, visitas, hoje, extra = ler_supervisor(*sys.argv[2:6])
     else:
