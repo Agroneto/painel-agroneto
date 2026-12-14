@@ -44,6 +44,9 @@ def ler_planilha(caminho):
         rg = wb['Resumo Geral']
         if isinstance(rg['O10'].value, (int, float)) and isinstance(rg['O12'].value, (int, float)):
             mes, decorridos = int(rg['O10'].value), int(rg['O12'].value)
+    # Último dia de trabalho do mês (Resumo Geral!O15; vazio = fim do mês), ex.: férias coletivas
+    u = wb['Resumo Geral']['O15'].value
+    ultimo_dia = u.date().isoformat() if isinstance(u, datetime.datetime) else (u.isoformat() if isinstance(u, datetime.date) else None)
     rot = str(wb['Resumo Geral']['F8'].value or '')
     dm = re.search(r'(\d{1,2}/\d{1,2})', rot)
     meta_ate = dm.group(1) if dm else None
@@ -93,6 +96,7 @@ def ler_planilha(caminho):
         'diaria': diaria,
         'meta_ate_data': meta_ate,
         'meta_ate_valor': meta_ate_valor,
+        'ultimo_dia': ultimo_dia,
         'arquivo': os.path.basename(caminho),
     }
 
@@ -170,9 +174,13 @@ def aplicar_dias_auto(mes, agora):
     hoje = agora.date()
     dias = [datetime.date(ano, mi, n) for n in range(1, 32) if _valida(ano, mi, n)]
     uteis = [d for d in dias if dia_util(d)]
-    total = mes['dias_uteis_mes'] or len(uteis)
-    if mes['dias_uteis_mes'] and mes['dias_uteis_mes'] != len(uteis):
-        print(f"AVISO: a planilha usa {mes['dias_uteis_mes']} dias úteis no mês, o calendário dá {len(uteis)}.")
+    if mes.get('ultimo_dia'):  # mês encerrado antes do fim (ex.: férias a partir do dia seguinte)
+        ult = datetime.date.fromisoformat(mes['ultimo_dia'])
+        uteis = [d for d in uteis if d <= ult]
+    total = len(uteis) or 1
+    if mes['dias_uteis_mes'] and mes['dias_uteis_mes'] != total:
+        print(f"AVISO: a planilha (cache) usa {mes['dias_uteis_mes']} dias úteis no mês; o calendário dá {total}. Vale o calendário.")
+    mes['dias_uteis_mes'] = total
     ate_meta = [d for d in uteis if d <= hoje]
     corte = hoje if agora.hour >= 18 else hoje - datetime.timedelta(days=1)
     proj = len([d for d in uteis if d <= corte])

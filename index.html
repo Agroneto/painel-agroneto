@@ -514,7 +514,8 @@
     $('k-ate-n').textContent = (dif >= 0 ? '▲ ' : '▼ ') + brl(Math.abs(dif)) + (dif >= 0 ? ' acima' : ' abaixo');
     $('k-ate-n').className = 'note num ' + (dif >= 0 ? 'ok' : 'bad');
     const quando = new Date(geradoEm);
-    $('sub').textContent = ($('mes').hidden ? d.nome + ' · ' : '') + dec + ' de ' + mes + ' dias úteis';
+    const fimAntes = d.ultimo_dia ? ' (mês até ' + d.ultimo_dia.slice(8, 10) + '/' + d.ultimo_dia.slice(5, 7) + ')' : '';
+    $('sub').textContent = ($('mes').hidden ? d.nome + ' · ' : '') + dec + ' de ' + mes + ' dias úteis' + fimAntes;
     $('foot').textContent = 'Atualizado em ' + quando.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + d.arquivo;
     const horas = (Date.now() - quando.getTime()) / 36e5;
     $('stale').hidden = horas < 30;
@@ -834,7 +835,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-09.3';
+  const VERSAO = '2026-12-14.1';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
