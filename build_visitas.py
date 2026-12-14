@@ -86,8 +86,15 @@ def ler_csv(arq_visitas, arq_carteira):
                for r in _csv(arq_visitas) if r.get("NOME_VENDEDOR") in VENDEDORES and r.get("DATA", "").strip()]
     if not carteira:
         raise SystemExit("carteira_bi.csv sem clientes dos vendedores do painel.")
+    # nome e cidade de clientes visitados fora da carteira (se a consulta trouxer essas colunas)
+    extra = {}
+    for r in _csv(arq_visitas):
+        if r.get("CIDADE") and r.get("CODIGO_CLIENTE"):
+            cod = int(float(r["CODIGO_CLIENTE"]))
+            extra[cod] = {"cod": cod, "nome": (r.get("NOME_CLIENTE") or f"Cliente {cod}").strip(),
+                          "cidade": r["CIDADE"].strip().title(), "uf": (r.get("UF") or "").strip()}
     hoje = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).date()
-    return carteira, visitas, hoje
+    return carteira, visitas, hoje, extra
 
 
 SUP = {"JOELSON": "JOELSON - SERTAO/ALTO", "CLECIA": "CLECIA - AGRESTE", "ORLANDO": "ORLANDO - MATA NORTE"}
@@ -149,6 +156,24 @@ def montar(carteira, visitas, hoje, extra=None):
             if cod in visitados: continue
             u = ultima.get((vend, cod))
             faltando.append({**c, "ultima": u.date().isoformat() if u else None, "dias": (hoje - u.date()).days if u else None})
+        # cidades: visitas do mês (cliente/dia), clientes visitados e cobertura da carteira
+        cid = defaultdict(lambda: {"visitas": 0, "clientes": set(), "carteira": 0, "visitados_cart": 0})
+        for c in meus.values():
+            k = (c["cidade"] or "Sem cidade", c["uf"])
+            cid[k]["carteira"] += 1
+            if c["cod"] in visitados:
+                cid[k]["visitados_cart"] += 1
+        for (v, d), lst in por_dia.items():
+            if v != vend or not (inicio_mes <= d <= hoje):
+                continue
+            for cod in {c for c, _ in lst}:
+                c = meus.get(cod) or extra.get(cod)
+                k = ((c["cidade"] or "Sem cidade"), c["uf"]) if c else ("Cidade não informada", "")
+                cid[k]["visitas"] += 1
+                cid[k]["clientes"].add(cod)
+        cidades = [{"cidade": k[0], "uf": k[1], "visitas": x["visitas"], "clientes": len(x["clientes"]),
+                    "carteira": x["carteira"], "visitados_cart": x["visitados_cart"]} for k, x in cid.items()]
+        cidades.sort(key=lambda x: (x["cidade"] == "Cidade não informada", -x["visitas"], -x["carteira"], x["cidade"]))
         faltando.sort(key=lambda x: (x["dias"] is None, -(x["dias"] or 0)))
         faltando.sort(key=lambda x: (x["cidade"]))
         saida["vendedores"].append({
@@ -157,6 +182,7 @@ def montar(carteira, visitas, hoje, extra=None):
             "visitados_carteira": len(visitados & set(meus)),
             "dias": {d.isoformat(): lista_dia(d) for d in dias[-7:]},
             "faltando": faltando,
+            "cidades": cidades,
         })
     return saida
 
@@ -193,7 +219,7 @@ if __name__ == "__main__":
     elif len(sys.argv) > 1 and sys.argv[1] == "--banco":
         carteira, visitas, hoje = ler_banco()
     elif len(sys.argv) > 1 and sys.argv[1] == "--csv":
-        carteira, visitas, hoje = ler_csv(sys.argv[2], sys.argv[3])
+        carteira, visitas, hoje, extra = ler_csv(sys.argv[2], sys.argv[3])
     elif len(sys.argv) > 1 and sys.argv[1] == "--supervisor":
         carteira, visitas, hoje, extra = ler_supervisor(*sys.argv[2:6])
     else:

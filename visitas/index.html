@@ -74,8 +74,9 @@ header{background:var(--g);color:#fff;padding:18px 0 22px}
 </style>
 <nav class="tabs" id="tabs" hidden>
   <div class="wrap">
-    <button class="tab" id="t-dia" aria-selected="true">Visitas do dia<span class="c" id="cd">0</span></button>
+    <button class="tab" id="t-dia" aria-selected="true">Visitas<span class="c" id="cd">0</span></button>
     <button class="tab f" id="t-falta" aria-selected="false">Faltando<span class="c" id="cf">0</span></button>
+    <button class="tab" id="t-cid" aria-selected="false">Cidades</button>
   </div>
 </nav>
 
@@ -102,6 +103,16 @@ main{padding:16px 0 48px}
 .tag.nunca{background:var(--g2);color:var(--mut)}
 .ult{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .ult small{font-size:13px;color:var(--mut);white-space:nowrap}
+.cr{padding:12px 16px;border-top:1px solid var(--line)}
+.cr:first-child{border-top:0}
+.cr .l1{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.cr .pos{color:var(--mut);font-weight:600;margin-right:6px;font-variant-numeric:tabular-nums}
+.cr .nv{font-size:20px;font-weight:700;color:var(--g);white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .cr .nv{color:#7fd1a0}}
+:root[data-theme=dark] .cr .nv{color:#7fd1a0}
+.cr .nv small{font-size:13px;font-weight:500;color:var(--mut)}
+.cbar{height:8px;background:var(--g2);border-radius:99px;overflow:hidden;margin:8px 0 4px}
+.cbar i{display:block;height:100%;background:var(--g);border-radius:99px}
 .nota{font-size:13px;color:var(--mut);margin-top:18px}
 </style>
 <main>
@@ -117,6 +128,10 @@ main{padding:16px 0 48px}
     <section id="v-dia" hidden>
       <div class="dias" id="dias"></div>
       <div class="list" id="ldia"></div>
+    </section>
+    <section id="v-cid" hidden>
+      <p class="sub" style="margin:0 0 12px">Cidades com mais visitas no mês. A barra mostra quanto da carteira de cada cidade já foi visitado.</p>
+      <div class="list" id="lcid"></div>
     </section>
     <section id="v-falta" hidden>
       <input class="busca" id="busca" type="search" placeholder="Buscar cliente ou cidade" autocomplete="off">
@@ -145,7 +160,7 @@ async function abrirPack(p,senha){
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(p.iv)},k,b64(p.ct))));
 }
 function login(msg){
-  V=null;['troca','recarregar','prog','tabs','v-dia','v-falta','vs'].forEach(i=>$(i).hidden=true);
+  V=null;['troca','recarregar','prog','tabs','v-dia','v-falta','v-cid','vs'].forEach(i=>$(i).hidden=true);
   $('nome').textContent='Visitas';$('reg').textContent='Agroneto';$('upd').textContent='';$('nota').textContent='';
   $('login').hidden=false;$('err').textContent=msg||'';$('entrar').disabled=false;$('entrar').textContent='Entrar';
 }
@@ -175,7 +190,7 @@ function mostrarV(){
   $('cf').textContent=V.faltando.length;$('busca').value='';
   const fora=V.visitados_carteira!=null?V.visitados_mes-V.visitados_carteira:0;
   $('nota').textContent=(D.amostra?'Amostra. ':'')+'Visitados = clientes distintos visitados no mês, como no BI'+(fora?` (${fora} fora da carteira)`:'')+'. "Faltando" = clientes ativos da carteira sem visita desde o dia 1º.';
-  dias();falta();mostra(aba);
+  dias();falta();cidades();mostra(aba);
 }
 function dias(){
   const ds=Object.keys(V.dias);if(!ds.includes(D.hoje))ds.push(D.hoje);
@@ -190,9 +205,14 @@ function falta(){
   const cs=Object.keys(g).sort((a,b)=>g[b].length-g[a].length||a.localeCompare(b));
   $('lfalta').innerHTML=cs.length?cs.map(cd=>`<div class="cid"><span>${esc(cd)}</span><span>${g[cd].length}</span></div><div class="list">${g[cd].sort((a,b)=>(b.dias??1e9)-(a.dias??1e9)).map(c=>`<div class="fl"><div><div class="cl">${esc(c.nome)}</div><div class="sub">cód. ${esc(c.cod)}${c.uf?' · '+esc(c.uf):''}</div></div><span class="ult">${c.ultima?`<small>última visita ${esc(pd(c.ultima).toLocaleDateString('pt-BR'))}</small>`:''}<span class="tag${c.dias==null?' nunca':''}">${c.dias==null?'sem visita no último ano':'há '+esc(c.dias)+' dias'}</span></span></div>`).join('')}</div>`).join(''):`<div class="list"><div class="vazio">${q?'Nada encontrado.':'Todos os clientes da carteira já foram visitados este mês.'}</div></div>`;
 }
-function mostra(a){aba=a;$('v-dia').hidden=a!=='dia';$('v-falta').hidden=a!=='falta';$('t-dia').setAttribute('aria-selected',a==='dia');$('t-falta').setAttribute('aria-selected',a==='falta')}
+function cidades(){
+  const L=(V.cidades||[]).filter(c=>c.visitas>0);let n=0;
+  $('lcid').innerHTML=L.length?L.map((c,i)=>{const p=c.carteira?Math.min(c.visitados_cart/c.carteira*100,100):0;
+    return `<div class="cr"><div class="l1"><div>${c.cidade==='Cidade não informada'?'':`<span class="pos">${++n}º</span>`}<span class="cl">${esc(c.cidade)}</span>${c.uf?` <span class="sub">– ${esc(c.uf)}</span>`:''}</div><div class="nv">${esc(c.visitas)} <small>${c.visitas===1?'visita':'visitas'}</small></div></div>${c.carteira?`<div class="cbar"><i style="width:${p.toFixed(1)}%"></i></div><div class="sub">${esc(c.visitados_cart)} de ${esc(c.carteira)} clientes da carteira visitados${c.clientes>c.visitados_cart?` · +${c.clientes-c.visitados_cart} fora da carteira`:''}</div>`:`<div class="sub">${esc(c.clientes)} ${c.clientes===1?'cliente':'clientes'} fora da carteira</div>`}</div>`}).join(''):`<div class="vazio">Nenhuma visita registrada no mês ainda.</div>`;
+}
+function mostra(a){aba=a;['dia','falta','cid'].forEach(x=>{$('v-'+x).hidden=a!==x;$('t-'+x).setAttribute('aria-selected',a===x)})}
 
-$('t-dia').onclick=()=>mostra('dia');$('t-falta').onclick=()=>mostra('falta');
+$('t-dia').onclick=()=>mostra('dia');$('t-falta').onclick=()=>mostra('falta');$('t-cid').onclick=()=>mostra('cid');
 $('recarregar').onclick=()=>{try{sessionStorage.setItem('visitas_tela',JSON.stringify({v:V&&V.id,aba}))}catch(e){}location.replace(location.pathname+'?v='+Date.now())};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&V){const s=store.get();if(s)carregar(s,false)}});
 $('troca').onclick=()=>{store.del();$('senha').value='';login()};
