@@ -693,14 +693,26 @@
         }
         box.hidden = false;
       };
+      const ajuda = () => {
+        msg.textContent = 'O celular não mostrou o pedido de permissão. No Android: Configurações → Apps → Chrome (e o app Painel Agroneto, se instalado) → Notificações → ativar. No Chrome: toque no cadeado ao lado do endereço → Permissões → Notificações → Permitir. Depois toque de novo em Ativar avisos.';
+      };
       btn.addEventListener('click', async () => {
         btn.disabled = true;
+        // Pede a permissão direto ao navegador, ainda dentro do toque (o Android às vezes
+        // ignora o pedido feito depois). Se em 12 s não houver resposta, libera o botão.
+        const espera = new Promise(r => setTimeout(() => r('sem_resposta'), 12000));
+        let res;
         try {
-          await OneSignal.Notifications.requestPermission();
-          if (Notification.permission === 'granted' && !OneSignal.User.PushSubscription.optedIn) await OneSignal.User.PushSubscription.optIn();
-        } catch (e) {}
+          res = Notification.permission === 'default'
+            ? await Promise.race([Notification.requestPermission(), espera])
+            : Notification.permission;
+          if (res === 'granted' && !OneSignal.User.PushSubscription.optedIn) {
+            await Promise.race([OneSignal.User.PushSubscription.optIn(), espera]);
+          }
+        } catch (e) { res = 'erro'; }
         btn.disabled = false;
         atualizar();
+        if (res === 'sem_resposta' || res === 'erro' || (res === 'granted' && !OneSignal.User.PushSubscription.optedIn)) ajuda();
       });
       OneSignal.User.PushSubscription.addEventListener('change', atualizar);
       OneSignal.Notifications.addEventListener('permissionChange', atualizar);
@@ -835,7 +847,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-14.1';
+  const VERSAO = '2026-12-14.2';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
