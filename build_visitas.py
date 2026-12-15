@@ -22,6 +22,7 @@ VENDEDORES = {
     "CLECIA - AGRESTE": ("clecia", "Clécia", "Agreste"),
     "ORLANDO - MATA NORTE": ("orlando", "Orlando", "Mata Norte"),
 }
+COMPRAS = {}
 SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "visitas", "dados.json")
 ITER = 250_000
 
@@ -76,6 +77,21 @@ def _data(v):
         except ValueError:
             pass
     raise ValueError(f"data não reconhecida: {v!r}")
+
+
+def ler_compras(arq):
+    """compras_bi.csv: uma linha por nota (CODIGO_CLIENTE, DATA_NFE, TOTAL). Fica o dia de compra mais recente de cada cliente."""
+    ult = {}
+    for r in _csv(arq):
+        data = (r.get("DATA_NFE") or r.get("DATA") or "").strip()
+        if not r.get("CODIGO_CLIENTE") or not data:
+            continue
+        cod, d, v = int(float(r["CODIGO_CLIENTE"])), _data(data).date(), float(r.get("TOTAL") or 0)
+        if cod not in ult or d > ult[cod][0]:
+            ult[cod] = [d, v]
+        elif d == ult[cod][0]:
+            ult[cod][1] += v
+    return {k: {"data": d.isoformat(), "valor": round(v, 2)} for k, (d, v) in ult.items()}
 
 
 def ler_csv(arq_visitas, arq_carteira):
@@ -155,7 +171,8 @@ def montar(carteira, visitas, hoje, extra=None):
         for cod, c in meus.items():
             if cod in visitados: continue
             u = ultima.get((vend, cod))
-            faltando.append({**c, "ultima": u.date().isoformat() if u else None, "dias": (hoje - u.date()).days if u else None})
+            faltando.append({**c, "ultima": u.date().isoformat() if u else None, "dias": (hoje - u.date()).days if u else None,
+                             "compra": COMPRAS.get(cod)})
         # cidades: visitas do mês (cliente/dia), clientes visitados e cobertura da carteira
         cid = defaultdict(lambda: {"visitas": 0, "clientes": set(), "carteira": 0, "visitados_cart": 0})
         for c in meus.values():
@@ -220,6 +237,8 @@ if __name__ == "__main__":
         carteira, visitas, hoje = ler_banco()
     elif len(sys.argv) > 1 and sys.argv[1] == "--csv":
         carteira, visitas, hoje, extra = ler_csv(sys.argv[2], sys.argv[3])
+        if len(sys.argv) > 4 and os.path.exists(sys.argv[4]):
+            COMPRAS.update(ler_compras(sys.argv[4]))
     elif len(sys.argv) > 1 and sys.argv[1] == "--supervisor":
         carteira, visitas, hoje, extra = ler_supervisor(*sys.argv[2:6])
     else:
@@ -227,6 +246,7 @@ if __name__ == "__main__":
     dados = montar(carteira, visitas, hoje, locals().get("extra"))
     comum = {k: dados[k] for k in ("atualizado", "hoje", "mes")}
     comum["amostra"] = sys.argv[1] == "--pbix"
+    comum["compras"] = bool(COMPRAS)
     packs = [criptografar({**comum, "vendedor": v}, S[v["id"]]) for v in dados["vendedores"]]
     packs.append(criptografar({**comum, "vendedores": dados["vendedores"]}, S["adm"]))
     import random; random.shuffle(packs)  # a ordem não revela quem é quem

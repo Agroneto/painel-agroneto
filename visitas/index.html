@@ -97,12 +97,15 @@ main{padding:16px 0 48px}
 .vazio{padding:28px 16px;text-align:center;color:var(--mut)}
 .busca{width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:12px;min-height:48px}
 .cid{font-size:14px;font-weight:700;color:var(--mut);margin:18px 4px 8px;display:flex;justify-content:space-between}
-.fl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
+.fl{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
 .fl:first-child{border-top:0}
 .tag{flex:none;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--warnbg);color:var(--warn);white-space:nowrap}
 .tag.nunca{background:var(--g2);color:var(--mut)}
 .ult{flex:none;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .ult small{font-size:13px;color:var(--mut);white-space:nowrap}
+.fl:has(.hist){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+.hist{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:6px;font-size:13px;color:var(--mut)}
+.hist b{color:var(--ink);font-weight:600;white-space:nowrap}
 .cr{padding:12px 16px;border-top:1px solid var(--line)}
 .cr:first-child{border-top:0}
 .cr .l1{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -146,6 +149,7 @@ main{padding:16px 0 48px}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='agroneto_visitas_senha';
+const brl=v=>'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const SEM=['dom','seg','ter','qua','qui','sex','sáb'];
 const pd=s=>{const[a,m,d]=s.split('-').map(Number);return new Date(a,m-1,d)};
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -203,7 +207,7 @@ function falta(){
   const L=V.faltando.filter(c=>!q||(c.nome+' '+c.cidade+' '+c.cod).toLowerCase().includes(q));
   const g={};L.forEach(c=>(g[c.cidade||'Sem cidade']??=[]).push(c));
   const cs=Object.keys(g).sort((a,b)=>g[b].length-g[a].length||a.localeCompare(b));
-  $('lfalta').innerHTML=cs.length?cs.map(cd=>`<div class="cid"><span>${esc(cd)}</span><span>${g[cd].length}</span></div><div class="list">${g[cd].sort((a,b)=>(b.dias??1e9)-(a.dias??1e9)).map(c=>`<div class="fl"><div><div class="cl">${esc(c.nome)}</div><div class="sub">cód. ${esc(c.cod)}${c.uf?' · '+esc(c.uf):''}</div></div><span class="ult">${c.ultima?`<small>última visita ${esc(pd(c.ultima).toLocaleDateString('pt-BR'))}</small>`:''}<span class="tag${c.dias==null?' nunca':''}">${c.dias==null?'sem visita no último ano':'há '+esc(c.dias)+' dias'}</span></span></div>`).join('')}</div>`).join(''):`<div class="list"><div class="vazio">${q?'Nada encontrado.':'Todos os clientes da carteira já foram visitados este mês.'}</div></div>`;
+  $('lfalta').innerHTML=cs.length?cs.map(cd=>`<div class="cid"><span>${esc(cd)}</span><span>${g[cd].length}</span></div><div class="list">${g[cd].sort((a,b)=>(b.dias??1e9)-(a.dias??1e9)).map(c=>`<div class="fl"><div><div class="cl">${esc(c.nome)}</div><div class="sub">cód. ${esc(c.cod)}${c.uf?' · '+esc(c.uf):''}</div></div><span class="tag${c.dias==null?' nunca':''}">${c.dias==null?'+1 ano sem visita':'há '+esc(c.dias)+' dias'}</span><div class="hist"><span>Última visita: <b>${c.ultima?esc(pd(c.ultima).toLocaleDateString('pt-BR')):'—'}</b></span>${D.compras?`<span>Última compra: <b>${c.compra?esc(pd(c.compra.data).toLocaleDateString('pt-BR'))+' · '+esc(brl(c.compra.valor)):'nenhuma nos últimos 2 anos'}</b></span>`:''}</div></div>`).join('')}</div>`).join(''):`<div class="list"><div class="vazio">${q?'Nada encontrado.':'Todos os clientes da carteira já foram visitados este mês.'}</div></div>`;
 }
 function cidades(){
   const L=(V.cidades||[]).filter(c=>c.visitas>0);let n=0;
