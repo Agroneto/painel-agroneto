@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Clientes Agroneto</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clientes">
+<meta name="theme-color" content="#1f6b45">
+<style>
+  :root {
+    --bg: #f5f6f3; --panel: #ffffff; --fg: #1d2420; --muted: #66706a; --line: #e2e5df;
+    --brand: #1f6b45; --brand-soft: #dcebe2; --ok: #1f8a4c; --warn: #b26a00; --bad: #b3261e; --track: #e8ebe5;
+    --warn-soft: #fdf0dc; --bad-soft: #fbe4e1; --on-brand: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121614; --panel: #1b201d; --fg: #e9ede9; --muted: #9aa49e; --line: #2c332f;
+      --brand: #5cc38b; --brand-soft: #1f3a2b; --ok: #5cc38b; --warn: #e3a64a; --bad: #f08a80; --track: #2a312d;
+      --warn-soft: #3a2c12; --bad-soft: #3d211e; --on-brand: #0d1f15; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 40px; }
+  .muted { color: var(--muted); }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+  #login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .login-box { width: 100%; max-width: 340px; text-align: center; }
+  .logo { width: 64px; height: 64px; border-radius: 16px; margin: 0 auto 16px; display: block; }
+  .login-box h1 { font-size: 22px; margin: 0 0 4px; }
+  .login-box p { margin: 0 0 20px; }
+  .login-box input { width: 100%; padding: 14px 16px; font-size: 17px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+  .btn { width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 12px; background: var(--brand); color: var(--on-brand); font-size: 17px; font-weight: 600; }
+  .btn:disabled { opacity: .6; }
+  .err { color: var(--bad); font-size: 14px; min-height: 20px; margin-top: 10px; }
+
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+  header h1 { font-size: 22px; margin: 0; }
+  .sub { font-size: 13px; margin-top: 2px; }
+  .icon-btn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+  .take { font-size: 16px; line-height: 1.5; margin: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .label { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+  .mid { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+  @media (min-width: 640px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+  h2 { font-size: 17px; margin: 26px 0 10px; }
+  .kpi { text-align: left; color: inherit; width: 100%; }
+  .kpi[aria-pressed=true] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+  .kpi .note { margin-top: 2px; }
+  .filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  @media (min-width: 640px) { .filtros { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .filtros label, .anota label { display: block; font-size: 12px; color: var(--muted); min-width: 0; }
+  .filtros .busca { grid-column: 1 / -1; }
+  .in { display: block; width: 100%; min-height: 42px; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
+  .lista { padding: 0; overflow: hidden; }
+  .cli { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; text-align: left; padding: 13px 16px; }
+  .cli:first-child { border-top: 0; }
+  .cli:hover { background: var(--bg); }
+  .l1 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .l1 .n { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .l1 .v { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .l2 { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--track); color: var(--fg); margin-right: 6px; white-space: nowrap; }
+  .tag.parou { background: var(--bad-soft); color: var(--bad); }
+  .tag.atrasado { background: var(--warn-soft); color: var(--warn); }
+  .vazio { padding: 28px 16px; text-align: center; color: var(--muted); }
+  .mais { width: 100%; margin-top: 10px; padding: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th { font-size: 12px; font-weight: 500; color: var(--muted); text-align: right; padding: 0 0 6px 8px; vertical-align: bottom; }
+  td { text-align: right; padding: 9px 0 9px 8px; border-top: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  details { margin-top: 24px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  details p { margin: 8px 0; }
+
+  .ftopo { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+  .ftopo h1 { font-size: 20px; margin: 0; overflow-wrap: anywhere; }
+  .fgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (min-width: 640px) { .fgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .fgrid b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .graf { position: relative; margin-top: 8px; }
+  .graf svg { display: block; width: 100%; }
+  .graf text { font-size: 11px; fill: var(--muted); font-family: inherit; }
+  .tip { position: absolute; top: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; white-space: nowrap; pointer-events: none; }
+  .anota { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .anota .w { grid-column: 1 / -1; }
+  .anota .btn { margin-top: 0; padding: 12px; font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <form class="login-box" id="f-login">
+    <img class="logo" src="../icon-192.png" alt="">
+    <h1>Clientes Agroneto</h1>
+    <p class="muted">Digite a senha para ver o painel.</p>
+    <input id="senha" type="password" placeholder="Senha" aria-label="Senha" autocomplete="current-password" required>
+    <button class="btn" id="entrar">Entrar</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+</div>
+
+<div class="wrap" id="painel" hidden>
+  <header>
+    <div><h1>Recuperação de clientes</h1><div class="sub muted" id="sub"></div></div>
+    <button class="icon-btn" id="sair">Sair</button>
+  </header>
+  <p class="take" id="take"></p>
+  <p class="note" id="fora"></p>
+  <div class="grid" id="kpis"></div>
+
+  <h2>Clientes</h2>
+  <div class="filtros">
+    <label class="busca">Buscar<input class="in" id="q" type="search" placeholder="Cliente, cidade ou código" autocomplete="off"></label>
+    <label>Consultor<select class="in" id="vend"></select></label>
+    <label>Situação<select class="in" id="sit"><option value="agir">Para agir</option><option>Parou</option><option>Atrasado</option><option>Em queda</option><option>Sem alerta</option><option value="Sem compra">Sem compra no período</option><option value="">Todas</option></select></label>
+    <label>Curva ABC<select class="in" id="cls"><option value="">Todas</option><option>A</option><option>B</option><option>C</option></select></label>
+    <label>Ordenar por<select class="in" id="ord"><option value="perda">Maior perda</option><option value="dias">Mais tempo sem comprar</option><option value="dvis">Mais tempo sem visita</option><option value="contato">Próximo contato</option></select></label>
+  </div>
+  <div class="card lista" id="lista"></div>
+  <p class="note" id="cont"></p>
+  <button class="icon-btn mais" id="mais" hidden>Mostrar todos</button>
+
+  <h2>Por consultor</h2>
+  <div class="card"><table><thead><tr><th>Consultor</th><th>Carteira</th><th>Para agir</th><th>Perda</th><th>Sem visita há 60 dias</th></tr></thead><tbody id="t-vend"></tbody></table></div>
+  <p class="note">A última coluna conta só os clientes para agir.</p>
+
+  <h2>Curva ABC da carteira</h2>
+  <div class="card"><table><thead><tr><th>Classe</th><th>Clientes</th><th>Compras no período</th><th>Do total</th><th>Para agir</th></tr></thead><tbody id="t-abc"></tbody></table></div>
+
+  <details>
+    <summary>Como os números são calculados</summary>
+    <p><b>Perda</b>: quanto o cliente comprou a menos nos últimos 12 meses do que nos 12 anteriores. Quem comprou igual ou mais fica com zero.</p>
+    <p><b>Parou</b>: comprou nos 12 meses anteriores e nada nos últimos 12.</p>
+    <p><b>Atrasado</b>: tem 6 ou mais compras e está sem comprar há 30 dias ou mais e há mais que o dobro do seu intervalo habitual.</p>
+    <p><b>Em queda</b>: comprou R$ 5 mil ou mais nos 12 meses anteriores e caiu mais de 30%.</p>
+    <p>Cada cliente fica na primeira situação que se aplica, nessa ordem. <b>Sem alerta</b> é quem não entra em nenhuma.</p>
+    <p><b>Curva ABC</b>: pelo total comprado nos 24 meses. A soma até 80%, B até 95% e C o restante.</p>
+  </details>
+</div>
+
+<div class="wrap" id="ficha" hidden>
+  <div class="ftopo"><div><h1 id="f-nome"></h1><div class="sub muted" id="f-local"></div></div><button class="icon-btn" id="voltar">Voltar</button></div>
+  <div class="card fgrid" id="f-dados"></div>
+  <h2>Compras por mês</h2>
+  <div class="card"><div class="graf" id="graf"></div></div>
+  <h2>Anotação</h2>
+  <form class="card anota" id="f-nota">
+    <label>Motivo<select class="in" name="motivo"><option value="">Não informado</option><option>Preço</option><option>Concorrente</option><option>Falta de produto</option><option>Crédito ou inadimplência</option><option>Atendimento ou entrega</option><option>Mudou de código ou CNPJ</option><option>Fechou</option><option>Outro</option></select></label>
+    <label>Próximo contato<input class="in" type="date" name="proximo"></label>
+    <label class="w">Observação<input class="in" name="obs" maxlength="500" autocomplete="off"></label>
+    <button class="btn w">Salvar anotação</button>
+    <p class="note w" id="n-msg" role="status" style="margin:0">A anotação fica salva só neste aparelho.</p>
+  </form>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  const KEY = 'agroneto_clientes_senha', NOTAS = 'agroneto_clientes_notas';
+  const AGIR = ['Parou', 'Atrasado', 'Em queda'], LIM = 30, MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const brl = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  const data = (s) => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '—';
+  const dias = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + (n === 1 ? ' dia' : ' dias');
+  const mes = (k) => MES[Number(k.slice(5)) - 1] + '/' + k.slice(2, 4);
+  const plano = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const soma = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  const semVis = (c) => c.dvis == null || c.dvis > 60;
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  let D = null, todos = false, aberto = null, rolagem = 0, notas = {};
+  try { notas = JSON.parse(ls.get(NOTAS) || '{}') || {}; } catch (e) {}
+
+  async function decifrar(p, senha) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']);
+    const chave = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(p.salt), iterations: p.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(p.iv) }, chave, b64(p.ct))));
+  }
+  const login = (msg) => { $('painel').hidden = $('ficha').hidden = true; $('login').hidden = false; $('err').textContent = msg || ''; $('senha').focus(); };
+  async function carregar(senha, digitada) {
+    let p;
+    try { const r = await fetch('dados.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw 0; p = await r.json(); }
+    catch (e) { return login('Não foi possível carregar os dados. Verifique a internet e tente de novo.'); }
+    try { D = await decifrar(p, senha); } catch (e) { ls.del(KEY); return login(digitada ? 'Senha incorreta.' : 'A senha mudou. Digite a nova.'); }
+    ls.set(KEY, senha); $('senha').value = ''; $('login').hidden = true; $('painel').hidden = false;
+    $('vend').innerHTML = '<option value="">Todos</option>' + [...new Set(D.clientes.map((c) => c.vend))].sort().map((v) => `<option>${esc(v)}</option>`).join('');
+    pintar(); rota();
+  }
+  const doVend = () => D.clientes.filter((c) => !$('vend').value || c.vend === $('vend').value);
+  function pintar() {
+    const V = doVend(), A = V.filter((c) => AGIR.includes(c.sit));
+    $('sub').textContent = 'Dados até ' + data(D.hoje) + ' · últimos 12 meses x 12 anteriores';
+    $('take').innerHTML = `<b>${A.length}</b> clientes precisam de contato. As perdas deles somam <b>${brl(soma(A, (c) => c.perda))}</b>, e <b>${A.filter(semVis).length}</b> não têm visita registrada nos últimos 60 dias.`;
+    $('fora').textContent = `O painel mostra só a carteira de clientes do BI. Outros ${D.fora_clientes.toLocaleString('pt-BR')} clientes, que compraram ${brl(D.fora_valor)} nos últimos 12 meses, não estão nela.`;
+    $('kpis').innerHTML = [['agir', 'Para agir', A], ...AGIR.map((s) => [s, s, A.filter((c) => c.sit === s)])].map(([k, t, g]) => `<button class="card kpi" data-sit="${k}" aria-pressed="${$('sit').value === k}"><div class="label">${t}</div><div class="mid">${g.length}</div><div class="note">${brl(soma(g, (c) => c.perda))} de perda</div></button>`).join('');
+    const tv = [...new Set(D.clientes.map((c) => c.vend))].map((v) => { const t = D.clientes.filter((c) => c.vend === v), g = t.filter((c) => AGIR.includes(c.sit)); return [v, t.length, g.length, soma(g, (c) => c.perda), g.filter(semVis).length]; }).sort((a, b) => b[3] - a[3]);
+    $('t-vend').innerHTML = tv.map((r) => `<tr><td>${esc(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td><td>${brl(r[3])}</td><td>${r[4]}</td></tr>`).join('');
+    const tot = soma(V, (c) => c.atual + c.ant);
+    $('t-abc').innerHTML = ['A', 'B', 'C'].map((k) => { const g = V.filter((c) => c.cls === k), v = soma(g, (c) => c.atual + c.ant); return `<tr><td>${k}</td><td>${g.length}</td><td>${brl(v)}</td><td>${tot ? (v / tot * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%' : '—'}</td><td>${g.filter((c) => AGIR.includes(c.sit)).length}</td></tr>`; }).join('');
+    lista();
+  }
+  function lista() {
+    const s = $('sit').value, k = $('cls').value, q = plano($('q').value).trim(), o = $('ord').value, px = (c) => notas[c.cod]?.proximo || '9999';
+    const L = doVend().filter((c) => (!s || (s === 'agir' ? AGIR.includes(c.sit) : c.sit === s)) && (!k || c.cls === k) && (!q || plano(c.nome + ' ' + c.cidade + ' ' + c.cod).includes(q)));
+    L.sort(o === 'dias' ? (a, b) => (b.dias ?? -1) - (a.dias ?? -1) : o === 'dvis' ? (a, b) => (b.dvis ?? 1e9) - (a.dvis ?? 1e9) || b.perda - a.perda : o === 'contato' ? (a, b) => px(a).localeCompare(px(b)) || b.perda - a.perda : (a, b) => b.perda - a.perda);
+    const M = todos ? L : L.slice(0, LIM);
+    $('lista').innerHTML = M.map((c) => { const n = notas[c.cod], nt = n && [n.proximo ? 'Contato em ' + data(n.proximo) : '', n.motivo].filter(Boolean).join(' · ');
+      return `<button class="cli" data-cod="${c.cod}"><div class="l1"><span class="n">${esc(c.nome)}</span><span class="v">${brl(c.perda)}</span></div><div class="l2"><span class="tag ${{ Parou: 'parou', Atrasado: 'atrasado' }[c.sit] || ''}">${esc(c.sit)}</span>${esc(c.cidade)} · ${esc(c.vend)} · classe ${c.cls}</div><div class="l2">${c.dias == null ? 'Sem compra em 24 meses' : 'Sem comprar há ' + dias(c.dias)} · ${c.dvis == null ? 'sem visita registrada' : c.dvis === 0 ? 'visitado hoje' : 'visitado há ' + dias(c.dvis)}</div>${nt ? `<div class="l2"><b>${esc(nt)}</b></div>` : ''}</button>`; }).join('') || '<div class="vazio">Nenhum cliente com esses filtros.</div>';
+    $('cont').textContent = `Mostrando ${M.length} de ${L.length} clientes. O valor ao lado do nome é a perda.`;
+    $('mais').hidden = M.length === L.length;
+  }
+  function rota() {
+    if (!D) return;
+    const c = D.clientes.find((x) => '#' + x.cod === location.hash);
+    if (!c) { if (aberto) { aberto = null; $('ficha').hidden = true; $('painel').hidden = false; lista(); scrollTo(0, rolagem); } return; }
+    if (!aberto) rolagem = scrollY;
+    aberto = c; $('painel').hidden = true; $('ficha').hidden = false; scrollTo(0, 0);
+    $('f-nome').textContent = c.nome;
+    $('f-local').textContent = [c.cidade + ', ' + c.uf, c.vend, 'cód. ' + c.cod, c.sit, 'classe ' + c.cls].join(' · ');
+    $('f-dados').innerHTML = [['Última compra', data(c.ult)], ['Costuma comprar a cada', c.ritmo == null ? '—' : dias(c.ritmo)], ['Última visita', c.vis ? data(c.vis) : 'Sem registro'], ['12 meses anteriores', brl(c.ant)], ['Últimos 12 meses', brl(c.atual)], ['Perda', brl(c.perda)]].map(([a, b]) => `<div><div class="label">${a}</div><b>${esc(b)}</b></div>`).join('');
+    const n = notas[c.cod] || {}, f = $('f-nota'); ['motivo', 'proximo', 'obs'].forEach((k) => { f.elements[k].value = n[k] || ''; });
+    $('n-msg').textContent = 'A anotação fica salva só neste aparelho.';
+    grafico();
+  }
+  function grafico() {
+    const c = aberto, el = $('graf'); if (!c) return;
+    const V = D.meses.map((_, i) => c.m[i] || 0), W = Math.max(el.clientWidth, 240), H = 190, B = 22, T = 10, max = Math.max(...V, 1);
+    const e = 10 ** Math.floor(Math.log10(max / 3)), p = [1, 2, 2.5, 5, 10].map((x) => x * e).find((x) => x * 4 >= max), top = Math.ceil(max / p) * p, M = 58;
+    const y = (v) => H - B - v / top * (H - B - T), st = (W - M) / V.length, w = st * 0.72;
+    const f = (v) => v >= 1000 ? 'R$ ' + (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : 'R$ ' + v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+    let s = ''; for (let v = 0; v <= top + p / 2; v += p) s += `<line x1="${M}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${M - 6}" y="${y(v) + 4}" text-anchor="end">${f(v)}</text>`;
+    const pas = Math.ceil(46 / st);
+    V.forEach((v, i) => { const x = M + i * st + (st - w) / 2; if (v > 0) s += `<rect x="${x}" y="${y(v)}" width="${w}" height="${H - B - y(v)}" rx="2" fill="var(--brand)"/>`; if (i % pas === 0 && x + w / 2 + 18 <= W) s += `<text x="${x + w / 2}" y="${H - 5}" text-anchor="middle">${mes(D.meses[i])}</text>`; });
+    V.forEach((v, i) => { s += `<rect data-i="${i}" x="${M + i * st}" y="0" width="${st}" height="${H - B}" fill="transparent"/>`; });
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Compras por mês de ${esc(c.nome)}">${s}</svg><div class="tip" hidden></div>`;
+    const t = el.querySelector('.tip'), go = (ev) => { const i = ev.target.dataset?.i; if (i == null) { t.hidden = true; return; } t.hidden = false; t.textContent = mes(D.meses[i]) + ': ' + brl(V[i]); t.style.left = Math.min(Math.max(M + (+i + .5) * st - t.offsetWidth / 2, 0), W - t.offsetWidth) + 'px'; t.style.top = Math.max(y(V[i]) - 32, 0) + 'px'; };
+    el.onpointermove = go; el.onpointerdown = go; el.onpointerleave = () => { t.hidden = true; };
+  }
+
+  $('f-login').onsubmit = async (e) => { e.preventDefault(); $('entrar').disabled = true; $('err').textContent = ''; await carregar($('senha').value, true); $('entrar').disabled = false; };
+  $('sair').onclick = () => { ls.del(KEY); D = null; aberto = null; history.replaceState(null, '', location.pathname); ['lista', 'kpis', 't-vend', 't-abc', 'take', 'f-dados'].forEach((i) => { $(i).innerHTML = ''; }); login(); };
+  $('kpis').onclick = (e) => { const b = e.target.closest('[data-sit]'); if (b) { $('sit').value = b.dataset.sit; todos = false; pintar(); } };
+  ['vend', 'sit', 'cls', 'ord'].forEach((i) => { $(i).onchange = () => { todos = false; pintar(); }; });
+  $('q').oninput = () => { todos = false; lista(); };
+  $('mais').onclick = () => { todos = true; lista(); };
+  $('lista').onclick = (e) => { const b = e.target.closest('[data-cod]'); if (b) location.hash = b.dataset.cod; };
+  $('voltar').onclick = () => { location.hash = ''; };
+  $('f-nota').onsubmit = (e) => { e.preventDefault(); const f = e.target.elements; notas[aberto.cod] = { motivo: f.motivo.value, proximo: f.proximo.value, obs: f.obs.value.trim() }; $('n-msg').textContent = ls.set(NOTAS, JSON.stringify(notas)) ? 'Anotação salva neste aparelho.' : 'Não foi possível salvar neste aparelho.'; };
+  addEventListener('hashchange', rota);
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(grafico, 150); });
+  const s = ls.get(KEY); s ? carregar(s) : login();
+})();
+</script>
+</body>
+</html>
