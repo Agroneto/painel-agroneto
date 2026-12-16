@@ -2,13 +2,20 @@
 
     PAINEL_SENHA=... python3 build_clientes.py compras_bi.csv carteira_bi.csv visitas_bi.csv
 
+Coligados: clientes/coligados.json (criptografado com a mesma senha) diz quais códigos somar no principal
+("ligar": {coligado: principal}) e quais mostrar em linha própria ("separar"). Para gravar uma lista nova:
+
+    PAINEL_SENHA=... python3 build_clientes.py --coligados lista.json
+
 Compara os últimos 12 meses com os 12 anteriores, contando da última nota do arquivo.
 """
-import datetime as dt, json, os, statistics, sys
+import base64, datetime as dt, json, os, statistics, sys
 from collections import defaultdict
 from build_visitas import VENDEDORES, _csv, _data, criptografar
 
-SAIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clientes", "dados.json")
+PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clientes")
+SAIDA = os.path.join(PASTA, "dados.json")
+COLIGADOS = os.path.join(PASTA, "coligados.json")
 AGIR = ("Parou", "Atrasado", "Em queda")
 SIGLAS = {"LTDA", "LTDA.", "ME", "EPP", "EIRELI", "SA", "MEI"}
 MINUSCULAS = {"DE", "DA", "DO", "DAS", "DOS", "E"}
@@ -33,10 +40,42 @@ def menos_um_ano(d, anos=1):
         return d.replace(year=d.year - anos, day=28)
 
 
-def montar(arq_compras, arq_carteira, arq_visitas):
-    compras = [(int(float(r["CODIGO_CLIENTE"])), _data(r["DATA_NFE"]).date(), float(r["TOTAL"] or 0))
-               for r in _csv(arq_compras) if r.get("CODIGO_CLIENTE") and r.get("DATA_NFE")]
+def decifrar(pack, senha):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    b = base64.b64decode
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=b(pack["salt"]), iterations=pack["iter"]).derive(senha.encode())
+    return json.loads(AESGCM(chave).decrypt(b(pack["iv"]), b(pack["ct"]), None))
+
+
+def ler_coligados(senha):
+    if not os.path.exists(COLIGADOS):
+        return {}
+    with open(COLIGADOS, encoding="utf-8") as f:
+        return decifrar(json.load(f), senha)
+
+
+def conferir_coligados(lista):
+    ligar = {int(k): int(v["principal"]) for k, v in lista.get("ligar", {}).items()}
+    for c, p in ligar.items():
+        if p == c or p in ligar:
+            raise SystemExit(f"Coligado {c}: o principal {p} também está como coligado.")
+        if str(c) in lista.get("separar", {}):
+            raise SystemExit(f"O código {c} está em ligar e em separar.")
+
+
+def montar(arq_compras, arq_carteira, arq_visitas, coligados=None):
+    coligados = coligados or {}
+    ligar = {int(k): v for k, v in coligados.get("ligar", {}).items()}
+    raiz = lambda c: int(ligar[c]["principal"]) if c in ligar else c
+    notas = [(int(float(r["CODIGO_CLIENTE"])), _data(r["DATA_NFE"]).date(), float(r["TOTAL"] or 0))
+             for r in _csv(arq_compras) if r.get("CODIGO_CLIENTE") and r.get("DATA_NFE")]
+    compras = [(raiz(c), d, v) for c, d, v in notas]
     carteira = [r for r in _csv(arq_carteira) if r.get("CODIGO_CLIENTE")]
+    na_carteira = {int(float(r["CODIGO_CLIENTE"])) for r in carteira}
+    carteira += [{"CODIGO_CLIENTE": c, "NOME_VENDEDOR": x["vendedor"], "NOME_CLIENTE": x["nome"], "CIDADE": x["cidade"], "UF": x["uf"]}
+                 for c, x in coligados.get("separar", {}).items() if int(c) not in na_carteira]
     if not compras:
         raise SystemExit("compras_bi.csv sem notas.")
     if not carteira:
@@ -62,14 +101,22 @@ def montar(arq_compras, arq_carteira, arq_visitas):
     visita = {}
     for r in _csv(arq_visitas):
         if r.get("CODIGO_CLIENTE") and (r.get("DATA") or "").strip():
-            cod, d = int(float(r["CODIGO_CLIENTE"])), _data(r["DATA"]).date()
+            cod, d = raiz(int(float(r["CODIGO_CLIENTE"]))), _data(r["DATA"]).date()
             if d <= hoje and d > visita.get(cod, dt.date.min):
                 visita[cod] = d
+
+    propria = defaultdict(float)
+    for c, d, v in notas:
+        if d > i1:
+            propria[c] += v
+    grupo = defaultdict(list)
+    for c, x in sorted(ligar.items()):
+        grupo[int(x["principal"])].append({"cod": c, "nome": nome(x["nome"]), "atual": round(propria.get(c, 0), 2)})
 
     clientes, vistos = [], set()
     for r in carteira:
         cod = int(float(r["CODIGO_CLIENTE"]))
-        if cod in vistos:
+        if cod in vistos or cod in ligar:
             continue
         vistos.add(cod)
         ds = sorted(datas.get(cod, ()))
@@ -94,6 +141,7 @@ def montar(arq_compras, arq_carteira, arq_visitas):
             "sit": sit, "cls": "C", "atual": at, "ant": an, "perda": round(max(an - at, 0), 2),
             "ult": ds[-1].isoformat() if ds else None, "dias": dias, "ritmo": ritmo,
             "vis": v.isoformat() if v else None, "dvis": (hoje - v).days if v else None,
+            "col": grupo.get(cod, []), "proprio": round(propria.get(cod, 0), 2),
             "m": [round(x) for x in mensal[cod]] if cod in mensal else [],
         })
     total, acum = sum(c["atual"] + c["ant"] for c in clientes), 0
@@ -109,9 +157,17 @@ def montar(arq_compras, arq_carteira, arq_visitas):
 
 if __name__ == "__main__":
     senha = os.environ.get("PAINEL_SENHA")
+    if senha and len(sys.argv) == 3 and sys.argv[1] == "--coligados":
+        with open(sys.argv[2], encoding="utf-8") as f:
+            lista = json.load(f)
+        conferir_coligados(lista)
+        with open(COLIGADOS, "w", encoding="utf-8") as f:
+            json.dump(criptografar(lista, senha), f)
+        print(f'{len(lista["ligar"])} coligados para somar, {len(lista["separar"])} em linha própria.')
+        raise SystemExit(0)
     if not senha or len(sys.argv) != 4:
         raise SystemExit(__doc__)
-    dados = montar(*sys.argv[1:4])
+    dados = montar(*sys.argv[1:4], ler_coligados(senha))
     with open(SAIDA, "w", encoding="utf-8") as f:
         json.dump(criptografar(dados, senha), f)
     agir = [c for c in dados["clientes"] if c["sit"] in AGIR]

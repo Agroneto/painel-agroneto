@@ -143,6 +143,7 @@
     <p><b>Atrasado</b>: tem 6 ou mais compras e está sem comprar há 30 dias ou mais e há mais que o dobro do seu intervalo habitual.</p>
     <p><b>Em queda</b>: comprou R$ 5 mil ou mais nos 12 meses anteriores e caiu mais de 30%.</p>
     <p>Cada cliente fica na primeira situação que se aplica, nessa ordem. <b>Sem alerta</b> é quem não entra em nenhuma.</p>
+    <p><b>Coligados</b>: as compras e visitas dos códigos coligados são somadas no cliente principal. A ficha mostra quais foram somados.</p>
     <p><b>Curva ABC</b>: pelo total comprado nos 24 meses. A soma até 80%, B até 95% e C o restante.</p>
   </details>
 </div>
@@ -150,6 +151,7 @@
 <div class="wrap" id="ficha" hidden>
   <div class="ftopo"><div><h1 id="f-nome"></h1><div class="sub muted" id="f-local"></div></div><button class="icon-btn" id="voltar">Voltar</button></div>
   <div class="card fgrid" id="f-dados"></div>
+  <div id="f-col" hidden><h2>Coligados somados</h2><div class="card"><table><thead><tr><th>Cliente</th><th>Últimos 12 meses</th></tr></thead><tbody id="t-col"></tbody></table></div></div>
   <h2>Compras por mês</h2>
   <div class="card"><div class="graf" id="graf"></div></div>
   <h2>Anotação</h2>
@@ -210,11 +212,11 @@
   }
   function lista() {
     const s = $('sit').value, k = $('cls').value, q = plano($('q').value).trim(), o = $('ord').value, px = (c) => notas[c.cod]?.proximo || '9999';
-    const L = doVend().filter((c) => (!s || (s === 'agir' ? AGIR.includes(c.sit) : c.sit === s)) && (!k || c.cls === k) && (!q || plano(c.nome + ' ' + c.cidade + ' ' + c.cod).includes(q)));
+    const L = doVend().filter((c) => (!s || (s === 'agir' ? AGIR.includes(c.sit) : c.sit === s)) && (!k || c.cls === k) && (!q || plano([c.nome, c.cidade, c.cod, ...(c.col || []).flatMap((x) => [x.nome, x.cod])].join(' ')).includes(q)));
     L.sort(o === 'dias' ? (a, b) => (b.dias ?? -1) - (a.dias ?? -1) : o === 'dvis' ? (a, b) => (b.dvis ?? 1e9) - (a.dvis ?? 1e9) || b.perda - a.perda : o === 'contato' ? (a, b) => px(a).localeCompare(px(b)) || b.perda - a.perda : (a, b) => b.perda - a.perda);
     const M = todos ? L : L.slice(0, LIM);
     $('lista').innerHTML = M.map((c) => { const n = notas[c.cod], nt = n && [n.proximo ? 'Contato em ' + data(n.proximo) : '', n.motivo].filter(Boolean).join(' · ');
-      return `<button class="cli" data-cod="${c.cod}"><div class="l1"><span class="n">${esc(c.nome)}</span><span class="v">${brl(c.perda)}</span></div><div class="l2"><span class="tag ${{ Parou: 'parou', Atrasado: 'atrasado' }[c.sit] || ''}">${esc(c.sit)}</span>${esc(c.cidade)} · ${esc(c.vend)} · classe ${c.cls}</div><div class="l2">${c.dias == null ? 'Sem compra em 24 meses' : 'Sem comprar há ' + dias(c.dias)} · ${c.dvis == null ? 'sem visita registrada' : c.dvis === 0 ? 'visitado hoje' : 'visitado há ' + dias(c.dvis)}</div>${nt ? `<div class="l2"><b>${esc(nt)}</b></div>` : ''}</button>`; }).join('') || '<div class="vazio">Nenhum cliente com esses filtros.</div>';
+      return `<button class="cli" data-cod="${c.cod}"><div class="l1"><span class="n">${esc(c.nome)}</span><span class="v">${brl(c.perda)}</span></div><div class="l2"><span class="tag ${{ Parou: 'parou', Atrasado: 'atrasado' }[c.sit] || ''}">${esc(c.sit)}</span>${esc(c.cidade)} · ${esc(c.vend)} · classe ${c.cls}${c.col?.length ? ` · +${c.col.length} ${c.col.length === 1 ? 'coligado' : 'coligados'}` : ''}</div><div class="l2">${c.dias == null ? 'Sem compra em 24 meses' : 'Sem comprar há ' + dias(c.dias)} · ${c.dvis == null ? 'sem visita registrada' : c.dvis === 0 ? 'visitado hoje' : 'visitado há ' + dias(c.dvis)}</div>${nt ? `<div class="l2"><b>${esc(nt)}</b></div>` : ''}</button>`; }).join('') || '<div class="vazio">Nenhum cliente com esses filtros.</div>';
     $('cont').textContent = `Mostrando ${M.length} de ${L.length} clientes. O valor ao lado do nome é a perda.`;
     $('mais').hidden = M.length === L.length;
   }
@@ -227,6 +229,8 @@
     $('f-nome').textContent = c.nome;
     $('f-local').textContent = [c.cidade + ', ' + c.uf, c.vend, 'cód. ' + c.cod, c.sit, 'classe ' + c.cls].join(' · ');
     $('f-dados').innerHTML = [['Última compra', data(c.ult)], ['Costuma comprar a cada', c.ritmo == null ? '—' : dias(c.ritmo)], ['Última visita', c.vis ? data(c.vis) : 'Sem registro'], ['12 meses anteriores', brl(c.ant)], ['Últimos 12 meses', brl(c.atual)], ['Perda', brl(c.perda)]].map(([a, b]) => `<div><div class="label">${a}</div><b>${esc(b)}</b></div>`).join('');
+    const G = c.col || []; $('f-col').hidden = !G.length;
+    $('t-col').innerHTML = G.length ? [{ cod: c.cod, nome: c.nome, atual: c.proprio }, ...G].map((x) => `<tr><td>${esc(x.nome)}<br><span class="muted" style="font-size:12px">cód. ${x.cod}</span></td><td>${brl(x.atual)}</td></tr>`).join('') : '';
     const n = notas[c.cod] || {}, f = $('f-nota'); ['motivo', 'proximo', 'obs'].forEach((k) => { f.elements[k].value = n[k] || ''; });
     $('n-msg').textContent = 'A anotação fica salva só neste aparelho.';
     grafico();
@@ -247,7 +251,7 @@
   }
 
   $('f-login').onsubmit = async (e) => { e.preventDefault(); $('entrar').disabled = true; $('err').textContent = ''; await carregar($('senha').value, true); $('entrar').disabled = false; };
-  $('sair').onclick = () => { ls.del(KEY); D = null; aberto = null; history.replaceState(null, '', location.pathname); ['lista', 'kpis', 't-vend', 't-abc', 'take', 'f-dados'].forEach((i) => { $(i).innerHTML = ''; }); login(); };
+  $('sair').onclick = () => { ls.del(KEY); D = null; aberto = null; history.replaceState(null, '', location.pathname); ['lista', 'kpis', 't-vend', 't-abc', 'take', 'f-dados', 't-col'].forEach((i) => { $(i).innerHTML = ''; }); login(); };
   $('kpis').onclick = (e) => { const b = e.target.closest('[data-sit]'); if (b) { $('sit').value = b.dataset.sit; todos = false; pintar(); } };
   ['vend', 'sit', 'cls', 'ord'].forEach((i) => { $(i).onchange = () => { todos = false; pintar(); }; });
   $('q').oninput = () => { todos = false; lista(); };
