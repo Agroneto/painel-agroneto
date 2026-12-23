@@ -202,6 +202,89 @@ def _valida(a, m, d):
         return False
 
 
+# Vendedor na Listagem de Pedidos (SIGEC) -> linha da aba Lançamentos / nome na aba Diaria
+VEND_PDF = {
+    'TULIO': ('Tulio', 'TULIO'), 'CLECIA': ('Clecia', 'CLECIA'), 'JOELSON': ('Joelson', 'JOELSON'),
+    'ORLANDO': ('Orlando', 'ORLANDO'), 'LUCIANA': ('Luciana', 'LUCIANA'), 'ESCRITORIO': ('Escritório', 'ESCRITORIO'),
+    'CHATBOT': ('Luciana - ChatBot', 'CHATBOT'), 'OLIMPIO': ('Olimpio', 'OLIMPIO'), 'EQUIPE': ('Equipe Agroneto', 'EQUIPE'),
+}
+
+
+def ler_regras():
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'regras_pedidos.json')
+    try:
+        r = json.load(open(p, encoding='utf-8'))
+    except FileNotFoundError:
+        r = {}
+    return set(map(str, r.get('fora', []))), set(map(str, r.get('entra_mesmo_bloqueado', [])))
+
+
+def aplicar_pedidos_pdf(mes, caminho_pdf, data_pdf, historico):
+    """A faturar (pedidos pendentes, sem situação B) e vendas do dia (pedidos com a data do PDF)."""
+    import pedidos as P
+    peds, total_pdf = P.ler(caminho_pdf)
+    soma_itens = round(sum(p['soma_itens'] for p in peds), 2)
+    if not peds or (total_pdf is not None and abs(soma_itens - total_pdf) > 0.5):
+        raise SystemExit(f'PDF de pedidos não conferiu: {len(peds)} pedidos, itens {soma_itens:.2f} x total do PDF {total_pdf}')
+    fora, entra_b = ler_regras()
+    af, n_in, fora_lista = {}, 0, []
+    for p in peds:
+        if p['ped'] in fora or (p['sit'] == 'B' and p['ped'] not in entra_b):
+            fora_lista.append(p); continue
+        nome = VEND_PDF.get(p['vend'], (p['vend'].title(), p['vend']))[0]
+        a = af.setdefault(nome, [0.0, 0.0]); a[0] += p['med']; a[1] += p['vet']; n_in += 1
+    por_nome = {c['consultor']: c for c in mes['consultores']}
+    for nome in set(v[0] for v in VEND_PDF.values()) | set(af):
+        med, vet = af.get(nome, (0.0, 0.0))
+        if nome in por_nome:
+            por_nome[nome]['a_faturar_med'], por_nome[nome]['a_faturar_vet'] = round(med, 2), round(vet, 2)
+        elif med or vet:
+            print(f'AVISO: vendedor do PDF sem linha na planilha: {nome} (incluído como linha nova)')
+            mes['consultores'].append({'consultor': nome, 'meta_med': 0.0, 'faturado_med': 0.0, 'a_faturar_med': round(med, 2),
+                                       'meta_vet': 0.0, 'faturado_vet': 0.0, 'a_faturar_vet': round(vet, 2)})
+    tm = sum(v[0] for v in af.values()); tv = sum(v[1] for v in af.values())
+    mes['afaturar_fonte'] = 'PDF'; mes['afaturar_data'] = data_pdf
+    # vendas do dia: todos os pedidos com a data do PDF (qualquer situação), menos os da lista "fora"
+    dia = datetime.date.fromisoformat(data_pdf).strftime('%d/%m/%Y')
+    vd = {}
+    for p in peds:
+        if p['data'] == dia and p['ped'] not in fora:
+            k = VEND_PDF.get(p['vend'], (None, p['vend']))[1]
+            vd[k] = round(vd.get(k, 0.0) + (p['valor'] if p['valor'] is not None else p['soma_itens']), 2)
+    historico[data_pdf] = vd
+    print(f"AFATURAR {data_pdf}: total={tm + tv:.2f} med={tm:.2f} vet={tv:.2f} pedidos={n_in} "
+          f"fora={len(fora_lista)} ({sum(p['valor'] or 0 for p in fora_lista):.2f}) vendas_dia={sum(vd.values()):.2f}")
+
+
+def juntar_historico(mes, historico):
+    """Põe as vendas do dia lidas dos PDFs na aba Diaria do painel (o PDF vale mais que o lançamento manual)."""
+    datas_mes = sorted(d for d in historico if d.startswith(mes['id']))
+    if not datas_mes:
+        return
+    dd = mes.get('diaria') or {'datas': [], 'linhas': []}
+    datas = sorted(set(dd['datas']) | set(datas_mes))
+    idx = {d: i for i, d in enumerate(datas)}
+    linhas = {l['consultor']: dict(zip(dd['datas'], l['dias'])) for l in dd['linhas']}
+    ordem = [l['consultor'] for l in dd['linhas']]
+    chave = {str(n).strip().upper().replace('É', 'E'): n for n in ordem}
+    for d in datas_mes:
+        for k, v in historico[d].items():
+            n = chave.get(k)
+            if n is None:
+                n = k; chave[k] = k; ordem.append(k); linhas[k] = {}
+            linhas[n][d] = v
+        for k, n in chave.items():  # quem não teve pedido no dia fica com zero
+            if k not in historico[d]:
+                linhas[n][d] = 0.0
+    mes['diaria'] = {'datas': datas, 'linhas': [{'consultor': n, 'dias': [linhas[n].get(d, 0.0) for d in datas]} for n in ordem]}
+
+
+def descriptografar(env, senha):
+    b = base64.b64decode
+    chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=b(env['salt']), iterations=env['iter']).derive(senha.encode())
+    return json.loads(AESGCM(chave).decrypt(b(env['iv']), b(env['ct']), None))
+
+
 def criptografar(dados, senha):
     salt, iv = os.urandom(16), os.urandom(12)
     chave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITER).derive(senha.encode())
@@ -213,13 +296,23 @@ def criptografar(dados, senha):
 if __name__ == '__main__':
     senha = os.environ.get('PAINEL_SENHA')
     args = sys.argv[1:]
-    csv_bi = None
-    if '--faturado-bi' in args:
-        i = args.index('--faturado-bi')
-        csv_bi = args[i + 1]
-        del args[i:i + 2]
+    def opcao(nome):
+        if nome in args:
+            i = args.index(nome); v = args[i + 1]; del args[i:i + 2]; return v
+        return None
+    csv_bi = opcao('--faturado-bi')
+    pdf_ped = opcao('--pedidos-pdf')
+    data_pdf = opcao('--pedidos-data')  # AAAA-MM-DD (dia em que o PDF foi gerado, fuso de Fortaleza)
     if not senha or not args:
-        raise SystemExit('Uso: PAINEL_SENHA=... python3 build.py [--faturado-bi faturado_bi.csv] planilha1.xlsx [...]')
+        raise SystemExit('Uso: PAINEL_SENHA=... python3 build.py [--faturado-bi faturado_bi.csv] '
+                         '[--pedidos-pdf pedidos.pdf --pedidos-data AAAA-MM-DD] planilha1.xlsx [...]')
+    # histórico das vendas do dia lidas dos PDFs: fica dentro do dados.json (criptografado)
+    destino = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dados.json')
+    historico = {}
+    try:
+        historico = descriptografar(json.load(open(destino)), senha).get('historico_vendas', {})
+    except Exception as ex:
+        print(f'AVISO: histórico anterior não lido ({type(ex).__name__}); começa vazio.')
     meses = {}
     for caminho in args:
         m = ler_planilha(caminho)
@@ -234,18 +327,26 @@ if __name__ == '__main__':
         if csv_bi:  # o CSV é sempre do mês corrente
             aplicar_faturado_bi(meses[mid], csv_bi)
         aplicar_dias_auto(meses[mid], agora)
-    else:
+    if pdf_ped:
+        mp = data_pdf[:7]
+        if mp in meses:
+            aplicar_pedidos_pdf(meses[mp], pdf_ped, data_pdf, historico)
+        else:
+            print(f'Sem planilha do mês {mp}; PDF de pedidos não aplicado.')
+    for m in meses.values():
+        juntar_historico(m, historico)
+    if mid not in meses:
         print(f'Sem planilha do mês {mid}; faturado do BI e dias automáticos não aplicados.')
     dados = {
         'gerado_em': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
         'meses': [meses[k] for k in sorted(meses)],
+        'historico_vendas': historico,
     }
     # Compatibilidade: versões antigas da página, ainda guardadas em algum celular,
     # leem os campos do mês direto na raiz. Repete o mês mais recente ali.
     ultimo = dados['meses'][-1]
     for k in ('periodo', 'dias_uteis_mes', 'dias_uteis_decorridos', 'consultores', 'arquivo'):
         dados[k] = ultimo[k]
-    destino = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dados.json')
     with open(destino, 'w') as f:
         json.dump(criptografar(dados, senha), f)
     for m in dados['meses']:
@@ -256,4 +357,5 @@ if __name__ == '__main__':
     total = sum(x['faturado_med'] + x['a_faturar_med'] + x['faturado_vet'] + x['a_faturar_vet'] for x in c)
     print(f"RESUMO {ultimo['periodo']}: meta={meta:.2f} total={total:.2f} "
           f"pct={(total / meta * 100 if meta else 0):.1f} falta={max(meta - total, 0):.2f} "
-          f"faturado_fonte={ultimo.get('faturado_fonte', 'planilha')}")
+          f"faturado_fonte={ultimo.get('faturado_fonte', 'planilha')} "
+          f"afaturar_fonte={ultimo.get('afaturar_fonte', 'planilha')} afaturar_data={ultimo.get('afaturar_data', '')}")
