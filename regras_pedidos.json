@@ -1,5 +1,0 @@
-{
-  "_como_usar": "Pedidos da Listagem de Pedidos (SIGEC). 'fora': números que nunca entram (nem no a faturar nem nas vendas do dia). 'entra_mesmo_bloqueado': números na situação B que devem entrar no a faturar. Edite e publique; vale a partir da próxima atualização.",
-  "fora": ["51244"],
-  "entra_mesmo_bloqueado": []
-}
