@@ -244,11 +244,11 @@ def aplicar_pedidos_pdf(mes, caminho_pdf, data_pdf, historico):
                                        'meta_vet': 0.0, 'faturado_vet': 0.0, 'a_faturar_vet': round(vet, 2)})
     tm = sum(v[0] for v in af.values()); tv = sum(v[1] for v in af.values())
     mes['afaturar_fonte'] = 'PDF'; mes['afaturar_data'] = data_pdf
-    # vendas do dia: TODOS os pedidos com a data do PDF, de qualquer situação (inclusive B e os da lista "fora")
+    # vendas do dia: todos os pedidos com a data do PDF (qualquer situação), menos os da lista "fora"
     dia = datetime.date.fromisoformat(data_pdf).strftime('%d/%m/%Y')
     vd = {}
     for p in peds:
-        if p['data'] == dia:
+        if p['data'] == dia and p['ped'] not in fora:
             k = VEND_PDF.get(p['vend'], (None, p['vend']))[1]
             vd[k] = round(vd.get(k, 0.0) + (p['valor'] if p['valor'] is not None else p['soma_itens']), 2)
     historico[data_pdf] = vd
