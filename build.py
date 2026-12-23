@@ -229,7 +229,8 @@ def aplicar_pedidos_pdf(mes, caminho_pdf, data_pdf, historico):
     fora, entra_b = ler_regras()
     af, n_in, fora_lista = {}, 0, []
     for p in peds:
-        if p['ped'] in fora or (p['sit'] == 'B' and p['ped'] not in entra_b):
+        # 'F' = já faturado (aparece quando o relatório é puxado com os faturados): nunca entra no a faturar
+        if p['ped'] in fora or p['sit'] == 'F' or (p['sit'] == 'B' and p['ped'] not in entra_b):
             fora_lista.append(p); continue
         nome = VEND_PDF.get(p['vend'], (p['vend'].title(), p['vend']))[0]
         a = af.setdefault(nome, [0.0, 0.0]); a[0] += p['med']; a[1] += p['vet']; n_in += 1
@@ -244,16 +245,32 @@ def aplicar_pedidos_pdf(mes, caminho_pdf, data_pdf, historico):
                                        'meta_vet': 0.0, 'faturado_vet': 0.0, 'a_faturar_vet': round(vet, 2)})
     tm = sum(v[0] for v in af.values()); tv = sum(v[1] for v in af.values())
     mes['afaturar_fonte'] = 'PDF'; mes['afaturar_data'] = data_pdf
-    # vendas do dia: todos os pedidos com a data do PDF (qualquer situação), menos os da lista "fora"
-    dia = datetime.date.fromisoformat(data_pdf).strftime('%d/%m/%Y')
-    vd = {}
+    # vendas por dia: todos os pedidos (qualquer situação, inclusive B e já faturados), menos os da lista "fora".
+    # Se o relatório veio com os faturados (situação F), ele cobre o mês inteiro: refaz todos os dias do mês até a data do PDF.
+    # Se veio só com os pendentes, vale apenas para o dia do PDF.
+    completo = any(p['sit'] == 'F' for p in peds)
+    por_dia = {}
     for p in peds:
-        if p['data'] == dia and p['ped'] not in fora:
-            k = VEND_PDF.get(p['vend'], (None, p['vend']))[1]
-            vd[k] = round(vd.get(k, 0.0) + (p['valor'] if p['valor'] is not None else p['soma_itens']), 2)
-    historico[data_pdf] = vd
+        if p['ped'] in fora:
+            continue
+        d = datetime.datetime.strptime(p['data'], '%d/%m/%Y').date().isoformat()
+        if completo:
+            if not (d[:7] == data_pdf[:7] and d <= data_pdf):
+                continue
+        elif d != data_pdf:
+            continue
+        k = VEND_PDF.get(p['vend'], (None, p['vend']))[1]
+        vd = por_dia.setdefault(d, {})
+        vd[k] = round(vd.get(k, 0.0) + (p['valor'] if p['valor'] is not None else p['soma_itens']), 2)
+    por_dia.setdefault(data_pdf, {})
+    if completo:  # dias do mês sem nenhum pedido ficam zerados
+        for d in [d for d in historico if d[:7] == data_pdf[:7] and d <= data_pdf and d not in por_dia]:
+            por_dia[d] = {}
+    historico.update(por_dia)
+    vd = por_dia[data_pdf]
     print(f"AFATURAR {data_pdf}: total={tm + tv:.2f} med={tm:.2f} vet={tv:.2f} pedidos={n_in} "
-          f"fora={len(fora_lista)} ({sum(p['valor'] or 0 for p in fora_lista):.2f}) vendas_dia={sum(vd.values()):.2f}")
+          f"fora={len(fora_lista) - sum(p['sit'] == 'F' for p in fora_lista)} vendas_dia={sum(vd.values()):.2f} "
+          f"relatorio={'completo' if completo else 'pendentes'} dias_vendas={len(por_dia)}")
 
 
 def juntar_historico(mes, historico):

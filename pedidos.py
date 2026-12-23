@@ -13,8 +13,8 @@ def ler(caminho):
         m = re.match(r'^(\d{4,})\s+0\s+([A-Z])?\s*(\d\d/\d\d/\d{4})\s+Venda\s+(.*)$', l)
         if m:
             rest = m.group(4)
-            vm = re.search(r'\b([A-Z]{4,})\s*-?\s*(BOLETO|A VISTA|PIX|DINHEIRO|CARTAO|DEPOSITO)', rest)
-            cli = re.split(r'\s?\d{3,6}\s+[A-Z]{4,}\s*-?\s*(BOLETO|A VISTA)', rest)[0].strip()
+            vm = re.search(r'\b([A-Z]{4,})\s*-?\s*(BOLETO|A VISTA|PIX|DINHEIRO|CARTAO|DEPOSITO|CARTEIRA)', rest)
+            cli = re.split(r'\s?\d{3,6}\s+[A-Z]{4,}\s*-?\s*(BOLETO|A VISTA|CARTEIRA)', rest)[0].strip()
             cur = {'ped': m.group(1), 'sit': m.group(2), 'data': m.group(3), 'vend': vm.group(1) if vm else '?',
                    'cliente': cli, 'itens': [], 'valor': None}
             peds.append(cur); continue
