@@ -268,7 +268,11 @@
   <div class="pdf-box">
     <div class="spin" id="pdf-spin"></div>
     <p id="pdf-msg"></p>
-    <button class="btn" id="pdf-acao" type="button" hidden>Compartilhar / salvar PDF</button>
+    <div id="pdf-acoes" hidden style="display:grid;gap:8px;margin-top:8px">
+      <button class="btn" id="pdf-ver" type="button">Abrir PDF</button>
+      <button class="btn" id="pdf-baixar" type="button">Baixar PDF</button>
+      <button class="btn" id="pdf-acao" type="button" hidden>Compartilhar</button>
+    </div>
     <button class="icon-btn" id="pdf-fechar" type="button" style="margin-top:10px">Fechar</button>
   </div>
 </div>
@@ -756,7 +760,7 @@
   function modal(estado, texto) {
     $('pdf-modal').hidden = estado === 'fechado';
     $('pdf-msg').textContent = texto || '';
-    $('pdf-acao').hidden = estado !== 'pronto';
+    $('pdf-acoes').hidden = estado !== 'pronto';
     $('pdf-spin').hidden = estado !== 'gerando';
   }
   async function capturar(el) {
@@ -817,7 +821,7 @@
       const blob = await montarPdf();
       PDF_FILE = new File([blob], nome, { type: 'application/pdf' });
       const podeCompartilhar = !!(navigator.canShare && navigator.canShare({ files: [PDF_FILE] }));
-      $('pdf-acao').textContent = podeCompartilhar ? 'Compartilhar / salvar PDF' : 'Baixar PDF';
+      $('pdf-acao').hidden = !podeCompartilhar;
       modal('pronto', 'PDF pronto.');
     } catch (e) {
       console.error('pdf', e && (e.stack || e.message || e));
@@ -829,10 +833,17 @@
   });
   $('pdf-acao').addEventListener('click', async () => {
     if (!PDF_FILE) return;
-    if (navigator.canShare && navigator.canShare({ files: [PDF_FILE] })) {
-      try { await navigator.share({ files: [PDF_FILE], title: PDF_FILE.name }); modal('fechado'); } catch (e) {}
-      return;
-    }
+    try { await navigator.share({ files: [PDF_FILE], title: PDF_FILE.name }); modal('fechado'); } catch (e) {}
+  });
+  $('pdf-ver').addEventListener('click', () => {
+    if (!PDF_FILE) return;
+    const url = URL.createObjectURL(PDF_FILE);
+    const w = window.open(url, '_blank');
+    if (!w) location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 300000);
+  });
+  $('pdf-baixar').addEventListener('click', () => {
+    if (!PDF_FILE) return;
     const url = URL.createObjectURL(PDF_FILE);
     const a = document.createElement('a'); a.href = url; a.download = PDF_FILE.name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -847,7 +858,7 @@
   });
 
   // Se houver uma versão nova da página publicada, recarrega sozinho (evita o celular ficar com a antiga).
-  const VERSAO = '2026-12-14.2';
+  const VERSAO = '2026-12-23.1';
   fetch('versao.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((v) => {
     if (v && v.versao && v.versao !== VERSAO && !sessionStorage.getItem('recarregou-' + v.versao)) {
       try { sessionStorage.setItem('recarregou-' + v.versao, '1'); } catch (e) {}
